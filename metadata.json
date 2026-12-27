@@ -1,0 +1,8 @@
+{
+  "name": "Minty Brian",
+  "description": "A dead-simple, zero-cost-to-host Solana token launchpad with instant SPL minting, live bonding curves, and real wallet support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

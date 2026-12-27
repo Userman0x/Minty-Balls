@@ -1,0 +1,385 @@
+import { useState } from 'react';
+import { formatSol, formatTokenAmount, formatUsdFromSol, getFeeSplit, getTokenFeeTotals, quoteSell } from '../lib/bondingCurve';
+import { shortenAddress } from '../lib/solana';
+import type { HoldingRecord, LaunchpadConfig, SolanaNetwork, TokenRecord } from '../types';
+import { TokenImage } from './TokenImage';
+
+interface PortfolioViewProps {
+  tokens: TokenRecord[];
+  holdings: HoldingRecord[];
+  config: LaunchpadConfig;
+  currentUserId: string;
+  sandboxSolBalance: number;
+  walletAddress: string;
+  walletBalanceSol: number | null;
+  solanaNetwork: SolanaNetwork;
+  toppingUp: boolean;
+  onTopUpSandbox: () => void;
+  onOpenWallet: () => void;
+  onSelectToken: (tokenId: string) => void;
+  onGoLaunch: () => void;
+  onClaimCreatorFees?: (network: SolanaNetwork) => Promise<{ signature: string; txExplorerUrl: string }>;
+}
+
+export function PortfolioView({
+  tokens,
+  holdings,
+  config,
+  currentUserId,
+  sandboxSolBalance,
+  walletAddress,
+  walletBalanceSol,
+  solanaNetwork,
+  toppingUp,
+  onTopUpSandbox,
+  onOpenWallet,
+  onSelectToken,
+  onGoLaunch,
+  onClaimCreatorFees,
+}: PortfolioViewProps) {
+  const [claiming, setClaiming] = useState(false);
+  const [claimMsg, setClaimMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const feeSplit = getFeeSplit(config.tradeFeePercent, config.creatorFeePercent);
+  const tokenMap = new Map(tokens.map((t) => [t.id, t]));
+  const enrichedHoldings = holdings
+    .map((h) => {
+      const token = tokenMap.get(h.tokenId);
+      if (!token) return null;
+      const valueSol = quoteSell(
+        h.amount,
+        token.virtualSolReserve,
+        token.virtualTokenReserve,
+        token.realSolRaised,
+        config.tradeFeePercent
+      ).netSolAmount;
+      return { holding: h, token, valueSol, pnlSol: valueSol - h.totalCostSol };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  const createdTokens = currentUserId ? tokens.filter((t) => t.creatorId === currentUserId) : [];
+  const hasOnChainLaunches = createdTokens.some((t) => t.protocol === 'raydium-launchlab');
+  const totalCreatorRewardsSol = createdTokens.reduce(
+    (sum, t) => sum + getTokenFeeTotals(t, config.tradeFeePercent, config.creatorFeePercent).creatorSol,
+    0
+  );
+
+  const handleClaim = async () => {
+    if (!onClaimCreatorFees) return;
+    setClaimMsg(null);
+    setClaiming(true);
+    try {
+      await onClaimCreatorFees(solanaNetwork);
+      setClaimMsg({ kind: 'ok', text: 'Creator rewards claimed to your wallet.' });
+    } catch (err) {
+      setClaimMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Nothing claimable or claim failed.' });
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-[#1c1917] pb-4">
+        <div>
+          <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#1c1917] sm:text-4xl">Portfolio</h1>
+          <p className="mt-1 text-sm text-[#44403c]">Your balances, holdings &amp; creator payouts.</p>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenWallet}
+          className="min-h-[38px] shrink-0 border border-[#1c1917] bg-[#fbf9f4] px-3.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#1c1917] hover:bg-[#ece6d8] cursor-pointer"
+        >
+          Wallet
+        </button>
+      </div>
+
+      {/* Personal Balances & Creator Payouts */}
+      <div className="rule-double-bottom grid grid-cols-1 divide-y divide-[#cfc7b4] border-x border-[#cfc7b4] bg-[#fbf9f4] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="p-4 sm:p-5">
+          <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#57534e]">
+            Wallet ({solanaNetwork === 'devnet' ? 'Devnet' : 'Mainnet'})
+          </p>
+          <p className="mt-1 font-mono text-xl font-bold text-[#1c1917] tabular-nums sm:text-2xl">
+            {walletAddress ? `${walletBalanceSol === null ? '—' : formatSol(walletBalanceSol, 3)} SOL` : 'Not connected'}
+          </p>
+          <p className="mt-0.5 font-mono text-[11px] text-[#57534e]">
+            {walletAddress ? shortenAddress(walletAddress, 5) : 'Connect to trade live'}
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 p-4 sm:p-5">
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#57534e]">Sandbox SOL</p>
+            <p className="mt-1 font-mono text-xl font-bold text-[#1c1917] tabular-nums sm:text-2xl">
+              {currentUserId ? formatSol(sandboxSolBalance, 2) : 'Sign in'}
+            </p>
+            <p className="mt-0.5 text-[11px] text-[#57534e]">Free play balance</p>
+          </div>
+          {currentUserId ? (
+            <button
+              type="button"
+              onClick={onTopUpSandbox}
+              disabled={toppingUp}
+              className="shrink-0 border border-[#14532d] bg-[#14532d] px-3 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#fbf9f4] hover:bg-[#166534] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+            >
+              {toppingUp ? '…' : '+10'}
+            </button>
+          ) : null}
+        </div>
+
+        <div className="flex flex-col justify-between gap-2 bg-[#e9f0ea]/60 p-4 sm:p-5">
+          <div>
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#14532d]">
+              Your Creator Payouts ({feeSplit.creatorPct}%)
+            </p>
+            <p className="mt-1 font-mono text-xl font-bold text-[#14532d] tabular-nums sm:text-2xl">
+              {currentUserId ? `${formatSol(totalCreatorRewardsSol, 4)} SOL` : '—'}
+            </p>
+            <p className="mt-0.5 font-mono text-[11px] text-[#44403c] tabular-nums">
+              {currentUserId ? `≈ ${formatUsdFromSol(totalCreatorRewardsSol)}` : 'Earn on coins you launch'}
+            </p>
+          </div>
+          {hasOnChainLaunches && onClaimCreatorFees ? (
+            <button
+              type="button"
+              onClick={handleClaim}
+              disabled={claiming || !walletAddress}
+              className="mt-1 min-h-[34px] w-full border border-[#14532d] bg-[#14532d] px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.07em] text-[#fbf9f4] hover:bg-[#166534] disabled:opacity-50 cursor-pointer"
+            >
+              {claiming ? 'Claiming…' : `Claim (${solanaNetwork})`}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {claimMsg ? (
+        <p
+          className={`mt-3 border px-3.5 py-2 text-xs font-medium ${
+            claimMsg.kind === 'ok'
+              ? 'border-[#14532d] bg-[#e9f0ea] text-[#14532d]'
+              : 'border-[#991b1b] bg-[#f9ecea] text-[#991b1b]'
+          }`}
+        >
+          {claimMsg.text}
+        </p>
+      ) : null}
+
+      {/* Holdings */}
+      <section className="mt-8">
+        <div className="mb-3 border-b border-[#1c1917] pb-1.5">
+          <h2 className="font-display text-xl font-bold text-[#1c1917]">Holdings</h2>
+        </div>
+        {!currentUserId ? (
+          <div className="border border-[#cfc7b4] bg-[#fbf9f4] px-5 py-10 text-center">
+            <p className="text-sm text-[#44403c]">Sign in to view your positions.</p>
+            <button
+              type="button"
+              onClick={onOpenWallet}
+              className="mt-4 min-h-[40px] border border-[#1c1917] bg-[#1c1917] px-5 py-2 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-[#fbf9f4] cursor-pointer"
+            >
+              Sign in
+            </button>
+          </div>
+        ) : enrichedHoldings.length === 0 ? (
+          <p className="border border-[#cfc7b4] bg-[#fbf9f4] px-5 py-8 text-center text-sm italic text-[#57534e]">
+            No positions yet.
+          </p>
+        ) : (
+          <>
+            {/* Mobile Cards */}
+            <div className="space-y-2.5 sm:hidden">
+              {enrichedHoldings.map(({ holding, token, valueSol, pnlSol }) => (
+                <button
+                  key={holding.tokenId}
+                  type="button"
+                  onClick={() => onSelectToken(token.id)}
+                  className="flex w-full items-center justify-between gap-3 border border-[#1c1917] bg-[#fbf9f4] p-3.5 text-left cursor-pointer"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="editorial-plate shrink-0 p-[2px]">
+                      <TokenImage src={token.imageUrl} alt={token.name} ticker={token.ticker} fit="contain" className="h-10 w-10" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-base font-bold text-[#1c1917]">{token.name}</p>
+                      <p className="font-mono text-[11px] text-[#57534e]">
+                        {formatTokenAmount(holding.amount)} ${token.ticker}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right font-mono tabular-nums">
+                    <p className="text-xs font-bold text-[#1c1917]">{formatSol(valueSol, 3)} SOL</p>
+                    <p className={`text-[11px] font-semibold ${pnlSol >= 0 ? 'text-[#14532d]' : 'text-[#991b1b]'}`}>
+                      {pnlSol >= 0 ? '+' : ''}
+                      {formatSol(pnlSol, 3)}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto border border-[#1c1917] bg-[#fbf9f4] sm:block">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#1c1917] bg-[#ece6d8] font-mono text-[10px] uppercase tracking-[0.08em] text-[#44403c]">
+                    <th className="px-4 py-2.5">Coin</th>
+                    <th className="px-4 py-2.5 text-right">Amount</th>
+                    <th className="px-4 py-2.5 text-right">Value</th>
+                    <th className="px-4 py-2.5 text-right">P&amp;L</th>
+                    <th className="px-4 py-2.5 text-right" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#cfc7b4]">
+                  {enrichedHoldings.map(({ holding, token, valueSol, pnlSol }) => (
+                    <tr key={holding.tokenId} className="even:bg-[#ece6d8]/30 hover:bg-[#ece6d8]/70">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div className="editorial-plate shrink-0 p-[2px]">
+                            <TokenImage src={token.imageUrl} alt={token.name} ticker={token.ticker} fit="contain" className="h-9 w-9" />
+                          </div>
+                          <div>
+                            <p className="font-display font-bold text-[#1c1917]">{token.name}</p>
+                            <p className="font-mono text-[11px] text-[#57534e]">${token.ticker}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-xs text-[#1c1917] tabular-nums">
+                        {formatTokenAmount(holding.amount)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-xs font-semibold text-[#1c1917] tabular-nums">
+                        {formatSol(valueSol, 3)} SOL
+                      </td>
+                      <td
+                        className={`px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums ${
+                          pnlSol >= 0 ? 'text-[#14532d]' : 'text-[#991b1b]'
+                        }`}
+                      >
+                        {pnlSol >= 0 ? '+' : ''}
+                        {formatSol(pnlSol, 3)} SOL
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => onSelectToken(token.id)}
+                          className="font-mono text-[11px] font-semibold uppercase text-[#14532d] hover:underline cursor-pointer"
+                        >
+                          Trade →
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Your Launches & Payouts */}
+      <section className="mt-8">
+        <div className="mb-3 flex items-baseline justify-between border-b border-[#1c1917] pb-1.5">
+          <h2 className="font-display text-xl font-bold text-[#1c1917]">Your Launches</h2>
+          <button
+            type="button"
+            onClick={onGoLaunch}
+            className="font-mono text-xs font-semibold uppercase tracking-[0.06em] text-[#14532d] hover:underline cursor-pointer"
+          >
+            Launch Coin
+          </button>
+        </div>
+        {createdTokens.length === 0 ? (
+          <p className="text-sm italic text-[#57534e]">
+            Coins you launch appear here and earn {feeSplit.creatorPct}% on every trade.
+          </p>
+        ) : (
+          <>
+            {/* Mobile Cards */}
+            <div className="space-y-2.5 sm:hidden">
+              {createdTokens.map((t) => {
+                const rewardSol = getTokenFeeTotals(t, config.tradeFeePercent, config.creatorFeePercent).creatorSol;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onSelectToken(t.id)}
+                    className="flex w-full items-center justify-between gap-3 border border-[#1c1917] bg-[#fbf9f4] p-3.5 text-left cursor-pointer"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="editorial-plate shrink-0 p-[2px]">
+                        <TokenImage src={t.imageUrl} alt={t.name} ticker={t.ticker} fit="contain" className="h-10 w-10" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate font-display text-base font-bold text-[#1c1917]">{t.name}</p>
+                        <p className="font-mono text-[11px] text-[#57534e]">
+                          ${t.ticker} · Vol {formatSol(t.totalVolumeSol, 1)}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right font-mono tabular-nums">
+                      <p className="text-xs font-bold text-[#14532d]">+{formatSol(rewardSol, 4)}</p>
+                      <p className="text-[10px] text-[#57534e]">SOL</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto border border-[#1c1917] bg-[#fbf9f4] sm:block">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#1c1917] bg-[#ece6d8] font-mono text-[10px] uppercase tracking-[0.08em] text-[#44403c]">
+                    <th className="px-4 py-2.5">Coin</th>
+                    <th className="px-4 py-2.5 text-right">Trades</th>
+                    <th className="px-4 py-2.5 text-right">Volume</th>
+                    <th className="px-4 py-2.5 text-right">Earned ({feeSplit.creatorPct}%)</th>
+                    <th className="px-4 py-2.5 text-right" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#cfc7b4]">
+                  {createdTokens.map((t) => {
+                    const rewardSol = getTokenFeeTotals(t, config.tradeFeePercent, config.creatorFeePercent).creatorSol;
+                    return (
+                      <tr key={t.id} className="even:bg-[#ece6d8]/30 hover:bg-[#ece6d8]/70">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="editorial-plate shrink-0 p-[2px]">
+                              <TokenImage src={t.imageUrl} alt={t.name} ticker={t.ticker} fit="contain" className="h-9 w-9" />
+                            </div>
+                            <div>
+                              <p className="font-display font-bold text-[#1c1917]">{t.name}</p>
+                              <p className="font-mono text-[11px] text-[#57534e]">
+                                ${t.ticker} · {t.status === 'graduated' ? 'Graduated' : `${formatSol(t.realSolRaised, 1)} / 85 SOL`}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs text-[#1c1917] tabular-nums">{t.tradeCount}</td>
+                        <td className="px-4 py-3 text-right font-mono text-xs text-[#1c1917] tabular-nums">
+                          {formatSol(t.totalVolumeSol, 2)} SOL
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs font-bold text-[#14532d] tabular-nums">
+                          +{formatSol(rewardSol, 4)} SOL
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => onSelectToken(t.id)}
+                            className="font-mono text-[11px] font-semibold uppercase text-[#14532d] hover:underline cursor-pointer"
+                          >
+                            Open →
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
