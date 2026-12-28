@@ -136,11 +136,11 @@ export function PortfolioView({
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+    <div className="@container mx-auto max-w-7xl px-4 pb-10 pt-6 sm:px-6 sm:pb-12 sm:pt-8 lg:px-7">
       <div className="oxford-rule-bottom flex flex-wrap items-end justify-between gap-3 pb-4">
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#53635b]">
-            Page Three · Accounts &amp; Royalties
+            Page Two · Accounts &amp; Royalties
           </p>
           <h1 className="mt-1 font-display text-3xl font-bold tracking-tight text-[#121b17] sm:text-4xl">
             Private Ledger
@@ -159,7 +159,7 @@ export function PortfolioView({
       </div>
 
       {/* Personal Balances & Creator Payouts */}
-      <div className="rule-double-bottom grid grid-cols-1 divide-y divide-[#c2d2c6] border-x border-[#c2d2c6] bg-[#f5faf6] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      <div className="rule-double-bottom grid grid-cols-1 divide-y divide-[#c2d2c6] border-x border-[#c2d2c6] bg-[#f5faf6] @2xl:grid-cols-3 @2xl:divide-x @2xl:divide-y-0">
         <div className="p-4 sm:p-5">
           <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#4d5e55]">
             Wallet ({solanaNetwork === 'devnet' ? 'Devnet' : 'Mainnet'})
@@ -325,7 +325,7 @@ export function PortfolioView({
         ) : (
           <>
             {/* Mobile Cards */}
-            <div className="space-y-2.5 sm:hidden">
+            <div className="space-y-2.5 @xl:hidden">
               {enrichedHoldings.map(({ holding, token, valueSol, pnlSol }) => (
                 <button
                   key={holding.tokenId}
@@ -356,7 +356,7 @@ export function PortfolioView({
             </div>
 
             {/* Desktop Table */}
-            <div className="hidden overflow-x-auto border border-[#16211c] bg-[#f5faf6] sm:block">
+            <div className="hidden overflow-x-auto border border-[#16211c] bg-[#f5faf6] @xl:block">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-[#16211c] bg-[#dfeae2] font-mono text-[10px] uppercase tracking-[0.08em] text-[#36453e]">
@@ -432,7 +432,7 @@ export function PortfolioView({
         ) : (
           <>
             {/* Mobile Cards */}
-            <div className="space-y-2.5 sm:hidden">
+            <div className="space-y-2.5 @xl:hidden">
               {createdTokens.map((t) => {
                 const rewardSol = getTokenFeeTotals(t, config.tradeFeePercent, config.creatorFeePercent).creatorSol;
                 return (
@@ -463,7 +463,7 @@ export function PortfolioView({
             </div>
 
             {/* Desktop Table */}
-            <div className="hidden overflow-x-auto border border-[#16211c] bg-[#f5faf6] sm:block">
+            <div className="hidden overflow-x-auto border border-[#16211c] bg-[#f5faf6] @xl:block">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-[#16211c] bg-[#dfeae2] font-mono text-[10px] uppercase tracking-[0.08em] text-[#36453e]">

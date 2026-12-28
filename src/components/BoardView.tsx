@@ -32,6 +32,7 @@ interface BoardViewProps {
   onGoLaunch: () => void;
   onSeedSamples: () => void;
   seeding: boolean;
+  skipIntro?: boolean;
 }
 
 type BoardTab = SortOption | 'saved';
@@ -157,6 +158,7 @@ export function BoardView({
   onGoLaunch,
   onSeedSamples,
   seeding,
+  skipIntro = false,
 }: BoardViewProps) {
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<BoardTab>('trending');
@@ -343,7 +345,7 @@ export function BoardView({
     { id: 'saved', short: '★', label: `Clippings (${watchlist.length})` },
   ];
 
-  const CARDS_PER_PAGE = 15;
+  const CARDS_PER_PAGE = 14;
   const hasKingSlot = Boolean(kingToken && !search.trim() && sortBy === 'trending');
   const allGridTokens = hasKingSlot && kingToken
     ? filteredTokens.filter((t) => t.id !== kingToken.id)
@@ -374,19 +376,19 @@ export function BoardView({
   }, [totalPages, safePage]);
 
   const columnRows: TokenRecord[][] = [];
-  for (let i = 0; i < pageGridTokens.length; i += 3) {
-    columnRows.push(pageGridTokens.slice(i, i + 3));
+  for (let i = 0; i < pageGridTokens.length; i += 2) {
+    columnRows.push(pageGridTokens.slice(i, i + 2));
   }
 
   return (
-    <div className="sheet-unfold mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:px-10 lg:pt-8">
+    <div className={`@container ${skipIntro ? '' : 'sheet-unfold '}mx-auto max-w-7xl px-4 pb-10 pt-6 sm:px-6 sm:pb-12 lg:px-7 lg:pt-8`}>
       {/* Classic Posh Broadsheet Masthead with Corner Ears */}
       <header className="text-center">
-        <div className="grid grid-cols-1 items-center gap-4 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-center gap-4 @3xl:grid-cols-12">
           {/* Left Newspaper Ear */}
-          <div className="hidden lg:col-span-2 lg:block">
-            <div className="masthead-ear px-3 py-2.5 text-center">
-              <p className="font-display text-[11px] font-bold uppercase tracking-[0.14em] text-[#121b17]">
+          <div className="hidden @3xl:col-span-2 @3xl:block">
+            <div className="masthead-ear px-2.5 py-2.5 text-center">
+              <p className="font-display text-[11px] font-bold uppercase tracking-[0.12em] text-[#121b17]">
                 Est. MMXXVI
               </p>
               <div className="mx-auto my-1.5 h-px w-8 bg-[#748b7b]" />
@@ -397,7 +399,7 @@ export function BoardView({
           </div>
 
           {/* Center Masthead Nameplate */}
-          <div className="lg:col-span-8">
+          <div className="@3xl:col-span-8">
             <div className="mb-1.5 flex items-center justify-center gap-2.5 text-[#13503b]">
               <span className="h-px w-8 bg-[#9db2a3]" aria-hidden="true" />
               <MintLeafLogo className="h-5 w-5 shrink-0" />
@@ -406,14 +408,14 @@ export function BoardView({
             <p className="font-display text-[11px] italic tracking-[0.1em] text-[#53635b] sm:text-xs">
               The World’s Headlines, Minted
             </p>
-            <h1 className="font-masthead mt-1 text-[clamp(2.55rem,6.6vw,4.9rem)] leading-[0.98] text-[#121b17] balance-text">
+            <h1 className="font-masthead mt-1 text-[clamp(2.55rem,5.4vw,4.35rem)] leading-[0.98] text-[#121b17] balance-text">
               Minty.News
             </h1>
           </div>
 
           {/* Right Newspaper Ear: Live Solana Price as the Price of the Paper */}
-          <div className="hidden lg:col-span-2 lg:block">
-            <div className="masthead-ear px-3 py-2 text-center">
+          <div className="hidden @3xl:col-span-2 @3xl:block">
+            <div className="masthead-ear px-2.5 py-2 text-center">
               <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#53635b]">
                 Price · 1 SOL
               </p>
@@ -436,12 +438,12 @@ export function BoardView({
         </div>
 
         {/* Classic Oxford Double-Rule Dateline Bar (compact & clean on mobile) */}
-        <div className="oxford-rule-top oxford-rule-bottom rule-sweep mt-4 flex flex-col items-center gap-2 py-2 sm:mt-5 sm:flex-row sm:justify-between sm:gap-4">
+        <div className={`oxford-rule-top oxford-rule-bottom ${skipIntro ? '' : 'rule-sweep '}mt-4 flex flex-col items-center gap-2 py-2 sm:mt-5 sm:flex-row sm:justify-between sm:gap-4`}>
           <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:w-auto sm:justify-start sm:gap-4">
             <span className="font-display text-xs font-semibold tracking-[0.03em] text-[#121b17] whitespace-nowrap sm:text-[13px]">
               {editionDate}
             </span>
-            <span className="font-mono text-[10px] font-semibold text-[#121b17] tabular-nums whitespace-nowrap lg:hidden">
+            <span className="font-mono text-[10px] font-semibold text-[#121b17] tabular-nums whitespace-nowrap @3xl:hidden">
               {solPriceUsd ? `Price $${solPriceUsd.toFixed(2)}` : 'SOL —'}
             </span>
             <span className="hidden text-[#9db2a3] md:inline" aria-hidden="true">·</span>
@@ -514,8 +516,8 @@ export function BoardView({
       ) : null}
 
       {/* Editorial Section Index, Desk Filter & Search */}
-      <section ref={boardIndexRef} className="mt-4 scroll-mt-16 flex flex-col gap-3 border-b border-[#b8cabd] lg:flex-row lg:items-end lg:justify-between lg:gap-6">
-        <div className="grid grid-cols-5 border-b border-[#b8cabd] sm:flex sm:items-stretch sm:gap-6 lg:border-b-0">
+      <section ref={boardIndexRef} className="mt-4 scroll-mt-16 flex flex-col gap-3 border-b border-[#b8cabd] @2xl:flex-row @2xl:items-end @2xl:justify-between @2xl:gap-4">
+        <div className="grid grid-cols-5 border-b border-[#b8cabd] sm:flex sm:items-stretch sm:gap-5 @2xl:border-b-0">
           {sortOptions.map((opt) => (
             <button
               key={opt.id}
@@ -533,8 +535,8 @@ export function BoardView({
           ))}
         </div>
 
-        <div className="flex items-center pb-2.5 lg:pb-2">
-          <div className="relative w-full sm:w-64">
+        <div className="flex items-center pb-2.5 @2xl:pb-2">
+          <div className="relative w-full @2xl:w-56">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#53635b]"
               aria-hidden="true"
@@ -642,9 +644,9 @@ export function BoardView({
                         : ''
                 }`}
               >
-                <div className="grid w-full grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
-                  <figure className="lg:col-span-5">
-                    <div className="mx-auto max-w-[390px] lg:mx-0 lg:max-w-none">
+                <div className="grid w-full grid-cols-1 gap-6 @xl:grid-cols-12 @xl:items-start">
+                  <figure className="@xl:col-span-5">
+                    <div className="mx-auto max-w-[360px] @xl:mx-0 @xl:max-w-none">
                       <div className="editorial-plate">
                         <TokenImage
                           src={kingToken.imageUrl}
@@ -661,7 +663,7 @@ export function BoardView({
                     </div>
                   </figure>
 
-                  <div className="flex flex-col lg:col-span-7 lg:pl-2">
+                  <div className="flex flex-col @xl:col-span-7 @xl:pl-2">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#b8cabd] pb-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7f1d1d]">
@@ -821,7 +823,7 @@ export function BoardView({
                       ◆
                     </div>
                   ) : null}
-                  <div className="grid grid-cols-1 divide-y divide-[#b8cabd] py-2 md:grid-cols-3 md:divide-x md:divide-y-0 md:py-6">
+                  <div className="grid grid-cols-1 divide-y divide-[#b8cabd] py-2 @xl:grid-cols-2 @xl:divide-x @xl:divide-y-0 @xl:py-5">
                     {row.map((token, colIdx) => {
                       const pct = getBondingProgressPct(token.realSolRaised);
                       const isGrad = token.status === 'graduated';
@@ -831,18 +833,20 @@ export function BoardView({
                       const meta = parseBroadsheetMeta(token.description);
                       const cleanDesc = meta.body;
                       const isParody = meta.isParody;
-                      const plateNum = toRoman((hasKingSlot ? 2 : 1) + pageStartIdx + rowIdx * 3 + colIdx);
+                      const plateNum = toRoman((hasKingSlot ? 2 : 1) + pageStartIdx + rowIdx * 2 + colIdx);
                       return (
                         <article
                           key={token.id}
                           onClick={() => onSelectToken(token.id)}
-                          className={`group paper-lift flex h-full flex-col py-5 text-left cursor-pointer md:px-6 md:first:pl-0 md:last:pr-0 md:py-1 ${
+                          className={`group paper-lift flex h-full flex-col py-5 text-left cursor-pointer @xl:py-1 ${
+                            colIdx === 0 ? '@xl:pl-0 @xl:pr-4' : '@xl:pl-4 @xl:pr-0'
+                          } ${
                             flash === 'buy'
-                              ? 'flash-buy px-2 md:px-6'
+                              ? 'flash-buy px-2 @xl:px-4'
                               : flash === 'sell'
-                                ? 'flash-sell px-2 md:px-6'
+                                ? 'flash-sell px-2 @xl:px-4'
                                 : flash === 'launch'
-                                  ? 'flash-launch px-2 md:px-6'
+                                  ? 'flash-launch px-2 @xl:px-4'
                                   : ''
                           }`}
                         >

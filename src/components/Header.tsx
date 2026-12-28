@@ -13,8 +13,8 @@ interface HeaderProps {
 export function Header({ activeView, onNavigate, walletAddress, userDisplayName, onOpenWallet }: HeaderProps) {
   const navItems: { id: AppView; label: string }[] = [
     { id: 'board', label: 'Front Page' },
-    { id: 'news', label: 'Mint Desk' },
     { id: 'portfolio', label: 'Ledger' },
+    { id: 'news', label: 'Mint Desk' },
   ];
 
   const actionLabel = walletAddress
@@ -24,8 +24,8 @@ export function Header({ activeView, onNavigate, walletAddress, userDisplayName,
       : 'Connect';
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#121b17] bg-[#eaf2ec]/95 backdrop-blur-xs">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-8 px-4 sm:h-15 sm:px-6 lg:px-10">
+    <header className="sticky top-0 z-40 w-full border-b border-[#121b17] bg-[#eaf2ec] shadow-[0_2px_10px_rgba(14,8,3,0.22)]">
+      <div className="mx-auto flex h-14 w-full max-w-[1680px] items-center justify-between gap-8 px-4 sm:h-15 sm:px-6 lg:px-8">
         <button
           type="button"
           onClick={() => onNavigate('board')}

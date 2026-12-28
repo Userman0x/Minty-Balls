@@ -108,6 +108,7 @@ export function TokenDetailView({
   const [copiedMint, setCopiedMint] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
   const [savedIds, setSavedIds] = useState<string[]>(() => loadWatchlist());
+  const recentTrades = useMemo(() => trades.slice(0, 10), [trades]);
 
   // Live Raydium LaunchLab & post-graduation CPMM on-chain state
   const [poolSnapshot, setPoolSnapshot] = useState<LiveLaunchLabPoolSnapshot | null>(null);
@@ -438,19 +439,24 @@ export function TokenDetailView({
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-24 pt-7 sm:px-6 lg:px-8">
-      <button
-        type="button"
-        onClick={onBack}
-        className="letterpress-btn inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.09em] text-[#53635b] hover:text-[#121b17] cursor-pointer"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-        Back to Front Page
-      </button>
+    <div className="@container mx-auto max-w-7xl px-4 pb-10 pt-6 sm:px-6 sm:pb-12 sm:pt-7 lg:px-7">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#b8cabd] pb-2.5">
+        <button
+          type="button"
+          onClick={onBack}
+          className="letterpress-btn inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.09em] text-[#53635b] hover:text-[#121b17] cursor-pointer"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Back to Front Page
+        </button>
+        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#53635b]">
+          Page Four · Back Page
+        </p>
+      </div>
 
-      <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
-        {/* Main Left Column (below Order Ticket on mobile for instant trading) */}
-        <div className="order-2 space-y-5 lg:order-1 lg:col-span-8 lg:space-y-6">
+      <div className="mt-5 grid grid-cols-1 gap-6 @4xl:grid-cols-12 @4xl:items-start @4xl:gap-8">
+        {/* Main Column — token info comes first on the back page */}
+        <div className="order-1 space-y-5 @4xl:col-span-8 @4xl:space-y-6">
           {/* Broadsheet Feature Header */}
           <div className="oxford-rule-bottom flex flex-col gap-5 pb-6 sm:flex-row sm:items-start">
             <div className="editorial-plate shrink-0 self-start p-[4px]">
@@ -758,7 +764,7 @@ export function TokenDetailView({
                     : 'border-transparent text-[#4d5e55] hover:text-[#16211c]'
                 }`}
               >
-                Trades ({trades.length})
+                Trades ({recentTrades.length})
               </button>
               <button
                 type="button"
@@ -774,8 +780,8 @@ export function TokenDetailView({
             </div>
 
             {tab === 'trades' ? (
-              trades.length === 0 ? (
-                <p className="py-8 text-center text-sm italic text-[#4d5e55]">No trades recorded yet. Place the first order on the right.</p>
+              recentTrades.length === 0 ? (
+                <p className="py-8 text-center text-sm italic text-[#4d5e55]">No trades recorded yet. Place the first order in the Order Ticket.</p>
               ) : (
                 <div className="mt-3 overflow-x-hidden sm:overflow-x-auto">
                   <table className="w-full text-left text-sm">
@@ -789,7 +795,7 @@ export function TokenDetailView({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#c2d2c6]">
-                      {trades.map((tr) => {
+                      {recentTrades.map((tr) => {
                         return (
                           <tr key={tr.id} className="even:bg-[#dfeae2]/30 hover:bg-[#dfeae2]/60">
                             <td
@@ -814,6 +820,11 @@ export function TokenDetailView({
                       })}
                     </tbody>
                   </table>
+                  {trades.length > 10 && (
+                    <p className="mt-2 text-right font-mono text-[10px] uppercase tracking-[0.08em] text-[#53635b]">
+                      Showing last 10 trades
+                    </p>
+                  )}
                 </div>
               )
             ) : (
@@ -872,7 +883,7 @@ export function TokenDetailView({
         </div>
 
         {/* Sticky Newspaper Order Ticket */}
-        <aside className="order-1 lg:order-2 lg:sticky lg:top-24 lg:col-span-4 space-y-4">
+        <aside className="order-2 @4xl:sticky @4xl:top-24 @4xl:col-span-4 space-y-4">
           <div className="border-2 border-[#16211c] bg-[#f5faf6] p-5">
             <div className="mb-4 flex items-baseline justify-between gap-2 border-b border-[#16211c] pb-2">
               <h2 className="font-display text-xl font-bold text-[#16211c]">Order Ticket</h2>

@@ -33,11 +33,14 @@
   --paper-fibers: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg stroke='%231a251f' stroke-opacity='0.045' stroke-width='0.55' fill='none' stroke-linecap='round'%3E%3Cpath d='M12 24l11 1.5'/%3E%3Cpath d='M58 14l9-2'/%3E%3Cpath d='M118 32l13 1'/%3E%3Cpath d='M154 64l-8 3'/%3E%3Cpath d='M36 78l10-1'/%3E%3Cpath d='M88 92l12 2'/%3E%3Cpath d='M140 118l-11-1.5'/%3E%3Cpath d='M22 142l12-2'/%3E%3Cpath d='M74 164l9 1'/%3E%3Cpath d='M156 154l-10 2'/%3E%3Cpath d='M104 60l7 2.5'/%3E%3Cpath d='M48 118l-8 1.5'/%3E%3C/g%3E%3Cg stroke='%23f6fbf7' stroke-opacity='0.14' stroke-width='0.6' fill='none' stroke-linecap='round'%3E%3Cpath d='M28 48l10 1'/%3E%3Cpath d='M132 18l-9 2'/%3E%3Cpath d='M70 128l11-1.5'/%3E%3Cpath d='M162 96l-10-1'/%3E%3Cpath d='M16 106l8-2'/%3E%3Cpath d='M112 152l9 1.5'/%3E%3C/g%3E%3C/svg%3E");
   /* Exposed sliver of neighboring page in the open two-page spread (Mint Desk | Ledger) */
   --spread-peek: 26px;
+  /* Stationary header height (matches h-14 + 1px border, sm:h-15 + 1px border) */
+  --header-h: calc(3.5rem + 1px);
 }
 
 @media (min-width: 640px) {
   :root {
     --spread-peek: 56px;
+    --header-h: calc(3.75rem + 1px);
   }
 }
 
@@ -180,22 +183,6 @@
     inset 0 -1px 0 rgba(26, 42, 34, 0.08);
 }
 
-/* Default (cover) & right-hand page: spine fold on LEFT, fanned pages on RIGHT */
-.broadsheet-sheet > header {
-  box-shadow:
-    inset 14px 0 16px -10px rgba(14, 24, 19, 0.22),
-    inset 1px 0 0 rgba(12, 20, 16, 0.14),
-    inset -8px 0 12px -10px rgba(18, 30, 24, 0.12);
-}
-
-/* Mint Desk (left page of open spread): mirror header crease so spine fold sits on RIGHT */
-.broadsheet-sheet[data-spread-side="left"] > header {
-  box-shadow:
-    inset -14px 0 16px -10px rgba(14, 24, 19, 0.24),
-    inset -1px 0 0 rgba(12, 20, 16, 0.14),
-    inset 8px 0 12px -10px rgba(18, 30, 24, 0.12);
-}
-
 /* Spine fold gutter on LEFT edge (cover & right-hand Ledger page) */
 .broadsheet-sheet::before {
   content: "";
@@ -291,14 +278,6 @@
   opacity: 0;
 }
 
-/* While opening/closing in 3D, dissolve the static sheet wrapper so ONLY the single physical hinged newspaper exists on the wooden desk */
-.broadsheet-sheet[data-cover-flipping="true"] {
-  background: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  transition: none !important;
-}
-
 @media (min-width: 1024px) {
   .broadsheet-sheet {
     margin-top: 1.5rem;
@@ -321,7 +300,9 @@
       20px 9px 0 -4px #889d8e,
       0 32px 64px -10px rgba(14, 8, 3, 0.56),
       0 10px 24px -4px rgba(14, 8, 3, 0.34);
-    transition: box-shadow 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition:
+      max-width 620ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 520ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* Left-hand Mint Desk page: turned-over cover stacked on LEFT, Ledger peeking on RIGHT */
@@ -343,23 +324,45 @@
       0 10px 24px -4px rgba(14, 8, 3, 0.34);
   }
 
-  .broadsheet-sheet > header {
-    box-shadow:
-      inset 26px 0 26px -14px rgba(14, 24, 19, 0.24),
-      inset 1px 0 0 rgba(12, 20, 16, 0.14),
-      inset -14px 0 18px -14px rgba(18, 30, 24, 0.14);
+  /* Exact 1-page (W = 50% of open 2W spread) centered closed Front Page on desktop */
+  .broadsheet-sheet[data-spread-side="cover"] {
+    width: 50%;
+    max-width: 840px;
   }
 
-  .broadsheet-sheet[data-spread-side="left"] > header {
-    box-shadow:
-      inset -20px 0 22px -14px rgba(14, 24, 19, 0.22),
-      inset 14px 0 18px -14px rgba(18, 30, 24, 0.14);
+  /* Inner single-column clippings (article detail, admin, legal) stay generously readable */
+  .broadsheet-sheet[data-spread-side="inner"] {
+    width: 100%;
+    max-width: 1280px;
   }
 
-  .broadsheet-sheet[data-spread-side="right"] > header {
+  /* Open two-page broadsheet spread (2W = 100% of frame) with balanced stacked edges on BOTH sides */
+  .broadsheet-sheet[data-spread-active="true"] {
+    width: 100%;
+    max-width: 1680px;
+    border-color: #94a89a;
     box-shadow:
-      inset 20px 0 22px -14px rgba(14, 24, 19, 0.22),
-      inset -14px 0 18px -14px rgba(18, 30, 24, 0.14);
+      inset 0 1px 0 rgba(252, 255, 252, 0.78),
+      -3px 1px 0 -1px #e2ede5,
+      -4px 2px 0 -1px #9eb2a3,
+      -8px 3px 0 -2px #d7e4da,
+      -9px 4px 0 -2px #96ab9c,
+      3px 1px 0 -1px #e2ede5,
+      4px 2px 0 -1px #9eb2a3,
+      8px 3px 0 -2px #d7e4da,
+      9px 4px 0 -2px #96ab9c,
+      0 32px 64px -10px rgba(14, 8, 3, 0.56),
+      0 10px 24px -4px rgba(14, 8, 3, 0.34);
+  }
+
+  /* While physically turning pages on desktop, ONLY the real 3D newspaper sits on the walnut desk */
+  .broadsheet-sheet[data-cover-flipping="true"] {
+    width: 100%;
+    max-width: 1680px;
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    transition: none !important;
   }
 
   /* Deeper broadsheet spine fold gutter on desktop (closed cover / single page) */
@@ -587,435 +590,596 @@
   box-shadow: 0 3px 10px -4px rgba(18, 30, 24, 0.14);
 }
 
-/* True two-page open spread (Mint Desk left | Center spine | Ledger right) */
-.open-spread-viewport {
+/* ============================================================================
+   SINGLE-DOM PHYSICAL NEWSPAPER ON THE WALNUT DESK
+   - One permanent DOM tree (zero clones, zero overlays, zero swaps, zero flashes)
+   - Desktop (1024px+): 2W spread; closed centers right half via translate3d(-25%)
+   - Mobile (<1024px): 1W viewport; leaf swings to [-100%..0%], book slides 0%<->100%
+   - Leaf bolted at center spine (transform-origin: 0% 50%):
+       Front face (0deg):   Page 1 — Front Page (BoardView)
+       Back face (180deg):  Page 2 — Ledger (PortfolioView)
+   - Flat right half under leaf: Page 3 — Mint Desk (NewsDropView)
+   ============================================================================ */
+
+.np-desk-stage {
   position: relative;
   width: 100%;
-  overflow-x: clip;
+  padding: 0.5rem 0.5rem 1.25rem;
+  perspective: 1800px;
+  perspective-origin: 50% 320px;
 }
 
-.open-spread-track {
-  display: flex;
-  align-items: flex-start;
-  width: calc(200% - var(--spread-peek) * 2);
-  transform: translate3d(0, 0, 0);
-  transition: transform 740ms cubic-bezier(0.22, 1, 0.36, 1);
+@media (min-width: 640px) {
+  .np-desk-stage {
+    padding: 1rem 1rem 1.5rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .np-desk-stage {
+    padding: 1.25rem 1.25rem 2rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .np-desk-stage {
+    padding: 1.5rem 1.5rem 2.25rem;
+    perspective: 2400px;
+    perspective-origin: 50% 380px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .np-desk-stage {
+    padding: 1.5rem 2rem 2.25rem;
+  }
+}
+
+.np-desk-book {
+  position: relative;
+  width: 100%;
+  max-width: 1680px;
+  min-height: calc(100dvh - var(--header-h) - 2rem);
+  margin: 0 auto;
+  transform-origin: 50% 50%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
   will-change: transform;
 }
 
-/* Slide the whole two-page newspaper LEFT across the desk to bring Ledger into focus */
-.open-spread-track[data-active-page="right"] {
-  transform: translate3d(calc(-50% + var(--spread-peek)), 0, 0);
+@media (min-width: 1024px) {
+  .np-desk-book {
+    min-height: calc(100dvh - var(--header-h) - 3.75rem);
+    /* Dead center of the closed right half [50%..100%] so flipping face-down rotates in place */
+    transform-origin: 75% 50%;
+  }
 }
 
-.open-spread-page {
-  position: relative;
-  flex: 0 0 50%;
-  min-width: 0;
-  transition: filter 520ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.open-spread-page--inactive {
-  max-height: calc(100vh - 3.5rem);
+/* Shared real newsprint paper surface (no filter on 3D faces to prevent Chromium artifacts) */
+.np-desk-page,
+.np-desk-face {
+  position: absolute;
+  top: 0;
+  bottom: 0;
   overflow: hidden;
-  filter: brightness(0.92) saturate(0.9);
-  cursor: pointer;
+  background-color: var(--paper);
+  background-image:
+    var(--paper-grain),
+    var(--paper-fibers),
+    var(--paper-mottle),
+    repeating-linear-gradient(
+      0deg,
+      rgba(18, 27, 23, 0.016) 0px,
+      rgba(18, 27, 23, 0.016) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    linear-gradient(178deg, #ecf4ee 0%, #e4eee6 48%, #d7e4db 100%);
+  background-size: 220px 220px, 180px 180px, 360px 360px, 100% 4px, 100% 100%;
 }
 
-.open-spread-page--inactive:hover {
-  filter: brightness(0.97) saturate(0.96);
+.np-desk-page-inner {
+  position: relative;
+  width: 100%;
 }
 
-/* Real 3D V-shaped broadsheet center spine gutter built directly onto the meeting edges of Mint Desk & Ledger */
-.open-spread-page--left::after,
-.open-spread-page--right::before {
-  content: "";
+/* Leaf 2 (Right sheet): Page 3 (Mint Desk) on front, Page 4 (Back Page / Trade) on reverse */
+.np-desk-sheet-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Flat right page front face: Page 3 (Mint Desk) resting permanently on the walnut desk stack */
+.np-desk-page--right {
+  inset: 0;
+  transform: translateZ(1px);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border: 1px solid #94a89a;
+  box-shadow:
+    inset 0 1px 0 rgba(252, 255, 252, 0.72),
+    0 14px 32px -8px rgba(14, 8, 3, 0.46),
+    0 3px 8px rgba(14, 8, 3, 0.24);
+}
+
+/* Back face of Leaf 2: Page 4 (Back Page / Trade) — sits strictly on top (+4px world Z) when book flips -180deg.
+   Net world rotation is 0deg (-180deg + 180deg), so local right = spine fold (viewer right) and local left = open edges (viewer left). */
+.np-desk-page--back {
+  inset: 0;
+  transform: rotateY(180deg) translateZ(4px);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border: 1px solid #94a89a;
+  border-right-color: #6f8676;
+  box-shadow:
+    inset 0 1px 0 rgba(252, 255, 252, 0.72),
+    0 14px 32px -8px rgba(14, 8, 3, 0.46),
+    0 3px 8px rgba(14, 8, 3, 0.24);
+}
+
+/* Physical 3D thickness walls connecting Page 4 (local z = -4px) to Page 1 (local z = +3px) */
+.np-desk-spine-wall,
+.np-desk-fore-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  pointer-events: none;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+
+/* Folded spine edge (local left edge, outward normal pointing -X) */
+.np-desk-spine-wall {
+  left: 0;
+  transform-origin: 0% 50%;
+  transform: translateZ(-4px) rotateY(-90deg);
+  background: linear-gradient(
+    90deg,
+    #8aa091 0%,
+    #dce8df 28%,
+    #f0f7f2 52%,
+    #c3d4c7 80%,
+    #7f9586 100%
+  );
+  border-top: 1px solid #7f9586;
+  border-bottom: 1px solid #7f9586;
+}
+
+/* Open stacked page leaves edge (local right edge, outward normal pointing +X; swings toward viewer during flip) */
+.np-desk-fore-edge {
+  right: 0;
+  transform-origin: 100% 50%;
+  transform: translateZ(-4px) rotateY(90deg);
+  background: repeating-linear-gradient(
+    90deg,
+    #e6f0e8 0px,
+    #e6f0e8 1px,
+    #9ab0a0 1px,
+    #9ab0a0 2px,
+    #eff6f1 2px,
+    #eff6f1 3.5px
+  );
+  border-top: 1px solid #7f9586;
+  border-bottom: 1px solid #7f9586;
+}
+
+.np-desk-stage[data-book-pose="closed"] .np-desk-spine-wall,
+.np-desk-stage[data-book-pose="closed"] .np-desk-fore-edge,
+.np-desk-stage[data-book-pose="back"] .np-desk-spine-wall,
+.np-desk-stage[data-book-pose="back"] .np-desk-fore-edge {
+  opacity: 1;
+}
+
+/* Single turning spine-hinged leaf (wrapper never steals clicks; active face enables pointer-events) */
+.np-desk-leaf {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  transform-origin: 0% 50%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  will-change: transform;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.np-desk-face {
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Front face (0deg): Page 1 (Front Page) — crisp single sheet lifting off the stack */
+.np-desk-face--front {
+  transform: translateZ(3px);
+  border: 1px solid #94a89a;
+  border-left-color: #6f8676;
+  box-shadow:
+    inset 0 1px 0 rgba(252, 255, 252, 0.72),
+    0 18px 40px -10px rgba(14, 8, 3, 0.42),
+    0 3px 8px rgba(14, 8, 3, 0.22);
+}
+
+/* Back face (180deg): Page 2 (Ledger) — upright on the left once the leaf opens to -180deg */
+.np-desk-face--back {
+  transform: rotateY(180deg) translateZ(1px);
+  border: 1px solid #94a89a;
+  border-right-color: #6f8676;
+  box-shadow:
+    inset 0 1px 0 rgba(252, 255, 252, 0.72),
+    0 18px 40px -10px rgba(14, 8, 3, 0.46),
+    0 3px 8px rgba(14, 8, 3, 0.24);
+}
+
+@media (min-width: 1024px) {
+  .np-desk-sheet-right {
+    left: 50%;
+    width: 50%;
+  }
+
+  .np-desk-page--right {
+    border-left-color: #6b8272;
+    /* Right-hand fanned stack of unread pages grounded on the walnut table */
+    box-shadow:
+      inset 0 1px 0 rgba(252, 255, 252, 0.78),
+      3px 1px 0 -1px #e2ede5,
+      4px 2px 0 -1px #9eb2a3,
+      8px 3px 0 -2px #d7e4da,
+      9px 4px 0 -2px #96ab9c,
+      13px 5px 0 -3px #cddcd1,
+      14px 6px 0 -3px #8fa495,
+      0 30px 60px -12px rgba(14, 8, 3, 0.56),
+      0 10px 22px -4px rgba(14, 8, 3, 0.34);
+  }
+
+  /* Exact mirror of Front Page stack: fanned open page edges on viewer's LEFT, solid spine fold on viewer's RIGHT */
+  .np-desk-page--back {
+    border-right-color: #6b8272;
+    box-shadow:
+      inset 0 1px 0 rgba(252, 255, 252, 0.78),
+      -3px 1px 0 -1px #e2ede5,
+      -4px 2px 0 -1px #9eb2a3,
+      -8px 3px 0 -2px #d7e4da,
+      -9px 4px 0 -2px #96ab9c,
+      -13px 5px 0 -3px #cddcd1,
+      -14px 6px 0 -3px #8fa495,
+      0 30px 60px -12px rgba(14, 8, 3, 0.56),
+      0 10px 22px -4px rgba(14, 8, 3, 0.34);
+  }
+
+  .np-desk-leaf {
+    left: 50%;
+    width: 50%;
+  }
+
+  /* Left-hand fanned stack resting flat on the walnut table once opened */
+  .np-desk-face--back {
+    box-shadow:
+      inset 0 1px 0 rgba(252, 255, 252, 0.78),
+      -3px 1px 0 -1px #e2ede5,
+      -4px 2px 0 -1px #9eb2a3,
+      -8px 3px 0 -2px #d7e4da,
+      -9px 4px 0 -2px #96ab9c,
+      0 30px 60px -12px rgba(14, 8, 3, 0.56),
+      0 10px 22px -4px rgba(14, 8, 3, 0.34);
+  }
+
+  /* Suppress hidden inner leaves' fanned shadows when closed/flipped so there is zero double-shadowing */
+  .np-desk-stage[data-book-pose="back"] .np-desk-face--back,
+  .np-desk-stage[data-book-pose="back"] .np-desk-page--right,
+  .np-desk-stage[data-book-pose="closed"] .np-desk-face--back {
+    box-shadow: none;
+  }
+}
+
+/* ---------- REAL RESTING POSES (DESKTOP 1024px+) ---------- */
+@media (min-width: 1024px) {
+  .np-desk-stage[data-book-pose="closed"] .np-desk-book {
+    transform: translate3d(-25%, 0, 0) rotateY(0deg);
+  }
+  .np-desk-stage[data-book-pose="open-right"] .np-desk-book,
+  .np-desk-stage[data-book-pose="open-left"] .np-desk-book {
+    transform: translate3d(0%, 0, 0) rotateY(0deg);
+  }
+  .np-desk-stage[data-book-pose="back"] .np-desk-book {
+    transform: translate3d(-25%, 0, 0) rotateY(-180deg);
+  }
+}
+
+/* ---------- REAL RESTING POSES (MOBILE / TABLET <1024px) ---------- */
+@media (max-width: 1023px) {
+  .np-desk-stage[data-book-pose="closed"] .np-desk-book,
+  .np-desk-stage[data-book-pose="open-right"] .np-desk-book {
+    transform: translate3d(0%, 0, 0) rotateY(0deg);
+  }
+  .np-desk-stage[data-book-pose="open-left"] .np-desk-book {
+    transform: translate3d(100%, 0, 0) rotateY(0deg);
+  }
+  .np-desk-stage[data-book-pose="back"] .np-desk-book {
+    transform: translate3d(0%, 0, 0) rotateY(-180deg);
+  }
+}
+
+.np-desk-stage[data-book-pose="closed"] .np-desk-leaf,
+.np-desk-stage[data-book-pose="back"] .np-desk-leaf {
+  transform: rotateY(0deg);
+}
+.np-desk-stage[data-book-pose="open-right"] .np-desk-leaf,
+.np-desk-stage[data-book-pose="open-left"] .np-desk-leaf {
+  transform: rotateY(-180deg);
+}
+
+/* ---------- POINTER EVENTS ---------- */
+.np-desk-stage[data-book-pose="closed"] .np-desk-face--front { pointer-events: auto; }
+.np-desk-stage[data-book-pose="closed"] .np-desk-face--back,
+.np-desk-stage[data-book-pose="closed"] .np-desk-page--right,
+.np-desk-stage[data-book-pose="closed"] .np-desk-page--back { pointer-events: none; }
+
+.np-desk-stage[data-book-pose="open-right"] .np-desk-face--front,
+.np-desk-stage[data-book-pose="open-right"] .np-desk-page--back,
+.np-desk-stage[data-book-pose="open-left"] .np-desk-face--front,
+.np-desk-stage[data-book-pose="open-left"] .np-desk-page--back { pointer-events: none; }
+
+.np-desk-stage[data-book-pose="open-right"] .np-desk-page--right { pointer-events: auto; }
+.np-desk-stage[data-book-pose="open-left"] .np-desk-face--back { pointer-events: auto; }
+
+.np-desk-stage[data-book-pose="back"] .np-desk-page--back { pointer-events: auto; }
+.np-desk-stage[data-book-pose="back"] .np-desk-page--right,
+.np-desk-stage[data-book-pose="back"] .np-desk-face--front,
+.np-desk-stage[data-book-pose="back"] .np-desk-face--back { pointer-events: none; }
+
+@media (min-width: 1024px) {
+  .np-desk-stage[data-book-pose="open-right"] .np-desk-face--back,
+  .np-desk-stage[data-book-pose="open-left"] .np-desk-page--right {
+    pointer-events: auto;
+  }
+}
+
+@media (max-width: 1023px) {
+  .np-desk-stage[data-book-pose="open-right"] .np-desk-face--back,
+  .np-desk-stage[data-book-pose="open-left"] .np-desk-page--right {
+    pointer-events: none;
+  }
+}
+
+/* ---------- PURE GPU TRANSITIONS (interruptible, zero snaps, zero clones) ---------- */
+
+/* Front <-> Mint Desk: smooth spine-hinged turn while centering the open spread */
+.np-desk-stage[data-book-move="flip-open"] .np-desk-leaf,
+.np-desk-stage[data-book-move="flip-close"] .np-desk-leaf {
+  transition: transform 740ms cubic-bezier(0.28, 0.04, 0.16, 1) 0ms;
+}
+.np-desk-stage[data-book-move="flip-open"] .np-desk-book,
+.np-desk-stage[data-book-move="flip-close"] .np-desk-book {
+  transition: transform 740ms cubic-bezier(0.28, 0.04, 0.16, 1) 0ms;
+}
+
+/* Front -> Ledger: Beat 1 flip open to Mint Desk (0..640ms), Beat 2 slide whole paper across desk (600..1160ms) */
+.np-desk-stage[data-book-move="flip-then-slide"] .np-desk-leaf {
+  transition: transform 640ms cubic-bezier(0.32, 0.04, 0.18, 1) 0ms;
+}
+.np-desk-stage[data-book-move="flip-then-slide"] .np-desk-book {
+  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1) 600ms;
+}
+
+/* Ledger -> Front: Beat 1 slide whole paper back onto Mint Desk (0..500ms), Beat 2 close cover (460..1100ms) */
+.np-desk-stage[data-book-move="slide-then-close"] .np-desk-book {
+  transition: transform 500ms cubic-bezier(0.28, 0.04, 0.2, 1) 0ms;
+}
+.np-desk-stage[data-book-move="slide-then-close"] .np-desk-leaf {
+  transition: transform 640ms cubic-bezier(0.3, 0.06, 0.18, 1) 460ms;
+}
+
+/* Mint Desk <-> Ledger while already open: slide whole opened paper across desk */
+.np-desk-stage[data-book-move="slide"] .np-desk-book {
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
+}
+
+/* Front <-> Back Page (Trade): flip the entire closed folded newspaper over in place */
+.np-desk-stage[data-book-move="flip-over"] .np-desk-book,
+.np-desk-stage[data-book-move="flip-back"] .np-desk-book {
+  transition: transform 760ms cubic-bezier(0.28, 0.04, 0.16, 1) 0ms;
+}
+
+/* Open spread -> Back Page (Trade): close cover first, then flip entire folded paper over */
+.np-desk-stage[data-book-move="flip-over-from-open"] .np-desk-leaf {
+  transition: transform 480ms cubic-bezier(0.3, 0.05, 0.18, 1) 0ms;
+}
+.np-desk-stage[data-book-move="flip-over-from-open"] .np-desk-book {
+  transition: transform 700ms cubic-bezier(0.28, 0.04, 0.16, 1) 300ms;
+}
+
+/* Back Page -> Mint Desk: flip paper back face-up, then open front cover */
+.np-desk-stage[data-book-move="flip-back-to-open-right"] .np-desk-book {
+  transition: transform 640ms cubic-bezier(0.28, 0.04, 0.16, 1) 0ms;
+}
+.np-desk-stage[data-book-move="flip-back-to-open-right"] .np-desk-leaf {
+  transition: transform 600ms cubic-bezier(0.3, 0.05, 0.18, 1) 420ms;
+}
+
+/* Back Page -> Ledger: flip paper back face-up and center, then open front cover */
+.np-desk-stage[data-book-move="flip-back-to-open-left"] .np-desk-book {
+  transition: transform 720ms cubic-bezier(0.28, 0.04, 0.16, 1) 0ms;
+}
+.np-desk-stage[data-book-move="flip-back-to-open-left"] .np-desk-leaf {
+  transition: transform 620ms cubic-bezier(0.3, 0.05, 0.18, 1) 440ms;
+}
+
+/* ---------- CREASE VALLEY, CAST SHADOW & FOCUS BAR ---------- */
+.np-desk-spine-shadow {
   position: absolute;
   top: 0;
   bottom: 0;
   pointer-events: none;
   z-index: 12;
+  transform: translateZ(0);
 }
 
-.open-spread-page--left::after {
-  right: 0;
-  width: 34px;
-  border-right: 1px solid rgba(16, 28, 22, 0.24);
-  background: linear-gradient(
-    270deg,
-    rgba(10, 18, 14, 0.24) 0%,
-    rgba(14, 24, 19, 0.13) 20%,
-    rgba(18, 30, 24, 0.05) 48%,
-    rgba(255, 255, 255, 0.28) 76%,
-    transparent 100%
-  );
-}
-
-.open-spread-page--right::before {
+.np-desk-spine-shadow--front {
   left: 0;
   width: 34px;
-  border-left: 1px solid rgba(255, 255, 255, 0.32);
   background: linear-gradient(
     90deg,
-    rgba(10, 18, 14, 0.24) 0%,
-    rgba(14, 24, 19, 0.13) 20%,
-    rgba(18, 30, 24, 0.05) 48%,
-    rgba(255, 255, 255, 0.28) 76%,
+    rgba(10, 18, 14, 0.22) 0%,
+    rgba(14, 24, 19, 0.09) 34%,
+    rgba(255, 255, 255, 0.22) 72%,
     transparent 100%
   );
+}
+
+/* Spine fold crease on the back page (net rotation 0deg, so viewer RIGHT edge is local right: 0) */
+.np-desk-spine-shadow--back-page {
+  right: 0;
+  width: 34px;
+  background: linear-gradient(
+    270deg,
+    rgba(10, 18, 14, 0.22) 0%,
+    rgba(14, 24, 19, 0.09) 34%,
+    rgba(255, 255, 255, 0.22) 72%,
+    transparent 100%
+  );
+}
+
+.np-desk-spine-shadow--back {
+  right: 0;
+  width: 42px;
+  background: linear-gradient(
+    270deg,
+    rgba(10, 18, 14, 0.28) 0%,
+    rgba(14, 24, 19, 0.13) 26%,
+    rgba(18, 30, 24, 0.04) 55%,
+    rgba(255, 255, 255, 0.26) 80%,
+    transparent 100%
+  );
+}
+
+.np-desk-spine-shadow--right {
+  left: 0;
+  width: 42px;
+  background: linear-gradient(
+    90deg,
+    rgba(10, 18, 14, 0.28) 0%,
+    rgba(14, 24, 19, 0.13) 26%,
+    rgba(18, 30, 24, 0.04) 55%,
+    rgba(255, 255, 255, 0.26) 80%,
+    transparent 100%
+  );
+}
+
+
+/* Cast shadow thrown by the closed/lifting cover straight onto Page 3 (Mint Desk) */
+.np-desk-cover-shadow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 11;
+  background: linear-gradient(
+    90deg,
+    rgba(10, 16, 13, 0.52) 0%,
+    rgba(12, 19, 15, 0.24) 36%,
+    rgba(14, 22, 18, 0.05) 70%,
+    transparent 100%
+  );
+  opacity: 0;
+  transition: opacity 620ms cubic-bezier(0.28, 0.04, 0.16, 1) 0ms;
+}
+
+.np-desk-stage[data-book-pose="closed"] .np-desk-cover-shadow {
+  opacity: 0.72;
+}
+
+.np-desk-stage[data-book-move="slide-then-close"] .np-desk-cover-shadow {
+  transition: opacity 600ms cubic-bezier(0.3, 0.06, 0.18, 1) 460ms;
+}
+
+/* Gentle light tint across the turned leaf */
+.np-desk-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  opacity: 0;
+  transition: opacity 360ms ease;
+}
+
+.np-desk-light--front {
+  background: linear-gradient(96deg, rgba(14, 22, 18, 0.08) 0%, rgba(255, 252, 240, 0.16) 50%, rgba(14, 22, 18, 0.14) 100%);
+}
+
+.np-desk-light--back {
+  background: linear-gradient(264deg, rgba(14, 22, 18, 0.1) 0%, transparent 45%);
 }
 
 @media (min-width: 1024px) {
-  .open-spread-page--left::after {
-    width: 64px;
-  }
-  .open-spread-page--right::before {
-    width: 64px;
+  .np-desk-stage[data-book-pose="open-right"] .np-desk-face--back > .np-desk-light--back {
+    opacity: 0.35;
   }
 }
 
-/* Soft edge vignette + vertical label affordance over the peeking neighboring page */
-.open-spread-peek-hit {
-  position: absolute;
-  inset: 0;
-  z-index: 15;
-  border: 0;
-  padding: 0;
-  background: transparent;
+/* Crisp top margin focus bar on whichever page the reader selected */
+.np-desk-focus-bar {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .np-desk-focus-bar {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background-color: var(--ink);
+    opacity: 0;
+    transform: scaleX(0.35);
+    transform-origin: center;
+    transition:
+      opacity 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+    z-index: 14;
+  }
+
+  [data-focus="true"] > .np-desk-focus-bar {
+    opacity: 0.78;
+    transform: scaleX(1);
+  }
+}
+
+/* Subtle paper-edge shading when open Ledger sits left on desktop */
+.np-desk-stage[data-book-pose="open-right"] .np-desk-face--back[data-focus="false"] {
+  cursor: pointer;
+}
+.np-desk-stage[data-book-pose="open-left"] .np-desk-page--right[data-focus="false"] {
   cursor: pointer;
 }
 
-.open-spread-peek-hit--right {
-  background: linear-gradient(90deg, rgba(16, 26, 21, 0.06) 0%, rgba(16, 26, 21, 0.14) 100%);
-}
-
-.open-spread-peek-hit--left {
-  background: linear-gradient(270deg, rgba(16, 26, 21, 0.06) 0%, rgba(16, 26, 21, 0.14) 100%);
-}
-
-.open-spread-peek-hit:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: -2px;
-}
-
-/* True 3D book-fold newspaper opening & closing:
-   Closed [ front ] lies on top of Ledger (right page), printed on the back of Mint Desk (left page).
-   Opening unfolds Mint Desk 180deg -> 0deg to the LEFT while smoothly sliding to reveal [ MINT DESK | LEDGER ]. */
-.page-turn-stage {
-  position: relative;
-}
-
-.book-fold-stage {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 45;
-  /* Warm walnut backing sits behind the lifting page edges so gaps never flash white */
-}
-
-.book-fold-viewport {
-  position: sticky;
-  top: 0;
-  height: 100dvh;
-  perspective: 2400px;
-  perspective-origin: 50% 45%;
-  background: transparent;
-}
-
-.book-fold-track {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  height: 100%;
-  width: calc(200% - var(--spread-peek) * 2);
-  transform-style: preserve-3d;
-  -webkit-transform-style: preserve-3d;
-  will-change: transform;
-}
-
-/* OPEN TO MINT DESK: start centered over closed [ front ] / Ledger, slide smoothly right to Mint Desk! */
-@keyframes bookTrackOpenToMint {
+/* Inner clipping sheets (article detail, fees, legal) gently settle onto the desk without lifting the whole front cover */
+@keyframes npSheetSettle {
   0% {
-    transform: translate3d(calc(-50% + var(--spread-peek)), 0, 0);
+    opacity: 0.72;
+    transform: translate3d(0, 12px, 0) scale(0.99);
   }
   100% {
-    transform: translate3d(0, 0, 0);
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
-/* OPEN TO LEDGER: stay right over Ledger as Mint Desk unfolds off to the left edge */
-@keyframes bookTrackOpenToLedger {
-  0% {
-    transform: translate3d(calc(-50% + var(--spread-peek)), 0, 0);
-  }
-  100% {
-    transform: translate3d(calc(-50% + var(--spread-peek)), 0, 0);
-  }
-}
-
-/* CLOSE FROM MINT DESK: slide from Mint Desk back over Ledger as [ front ] folds shut */
-@keyframes bookTrackCloseFromMint {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(calc(-50% + var(--spread-peek)), 0, 0);
-  }
-}
-
-/* CLOSE FROM LEDGER: hold on Ledger while Mint Desk folds back over it */
-@keyframes bookTrackCloseFromLedger {
-  0% {
-    transform: translate3d(calc(-50% + var(--spread-peek)), 0, 0);
-  }
-  100% {
-    transform: translate3d(calc(-50% + var(--spread-peek)), 0, 0);
-  }
-}
-
-.book-fold-track--open-mint {
-  animation: bookTrackOpenToMint 960ms cubic-bezier(0.32, 0.06, 0.18, 1) forwards;
-}
-
-.book-fold-track--open-ledger {
-  animation: bookTrackOpenToLedger 880ms cubic-bezier(0.32, 0.06, 0.18, 1) forwards;
-}
-
-.book-fold-track--close-mint {
-  animation: bookTrackCloseFromMint 920ms cubic-bezier(0.32, 0.06, 0.18, 1) forwards;
-}
-
-.book-fold-track--close-ledger {
-  animation: bookTrackCloseFromLedger 880ms cubic-bezier(0.32, 0.06, 0.18, 1) forwards;
-}
-
-/* Individual pages inside the 3D unfolding track */
-.book-fold-page {
-  position: relative;
-  flex: 0 0 50%;
-  height: 100%;
-  min-width: 0;
-}
-
-/* Right page (LEDGER) lies flat on the wooden desk, physically joined to the left leaf at its left edge (the spine) */
-.book-fold-right {
-  z-index: 1;
-  overflow: hidden;
-  background-color: var(--paper);
-  background-image:
-    var(--paper-grain),
-    var(--paper-fibers),
-    var(--paper-mottle),
-    repeating-linear-gradient(
-      0deg,
-      rgba(18, 27, 23, 0.016) 0px,
-      rgba(18, 27, 23, 0.016) 1px,
-      transparent 1px,
-      transparent 4px
-    ),
-    linear-gradient(178deg, #ecf4ee 0%, #e4eee6 48%, #d7e4db 100%);
-  background-size: 220px 220px, 180px 180px, 360px 360px, 100% 4px, 100% 100%;
-  border-top: 1px solid #94a89a;
-  border-bottom: 1px solid #94a89a;
-  border-right: 1px solid #94a89a;
-  border-left: 1px solid #6e8575;
-  /* Grounded shadow on the walnut table directly under the right half of the newspaper */
-  box-shadow:
-    inset 28px 0 38px -18px rgba(10, 18, 14, 0.24),
-    3px 1px 0 -1px #e2ede5,
-    4px 2px 0 -1px #9eb2a3,
-    8px 3px 0 -2px #d7e4da,
-    9px 4px 0 -2px #96ab9c,
-    0 28px 56px -10px rgba(14, 8, 3, 0.56),
-    0 8px 22px -4px rgba(14, 8, 3, 0.34);
-  transform: translateZ(-0.5px);
-}
-
-/* Left page (MINT DESK inside / [ front ] outside) stays permanently hinged along the spine seam (100% 50%) */
-.book-fold-left {
-  z-index: 3;
-  transform-style: preserve-3d;
-  -webkit-transform-style: preserve-3d;
-  transform-origin: 100% 50%;
-  will-change: transform;
-}
-
-@keyframes bookLeafUnfold {
-  0% {
-    transform: rotateY(180deg);
-  }
-  100% {
-    transform: rotateY(0deg);
-  }
-}
-
-@keyframes bookLeafFoldShut {
-  0% {
-    transform: rotateY(0deg);
-  }
-  100% {
-    transform: rotateY(180deg);
-  }
-}
-
-.book-fold-left--open {
-  animation: bookLeafUnfold 880ms cubic-bezier(0.34, 0.05, 0.18, 1) forwards;
-}
-
-.book-fold-left--close {
-  animation: bookLeafFoldShut 880ms cubic-bezier(0.32, 0.06, 0.18, 1) forwards;
-}
-
-.book-fold-face {
-  position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  background-color: var(--paper);
-  background-image:
-    var(--paper-grain),
-    var(--paper-fibers),
-    var(--paper-mottle),
-    repeating-linear-gradient(
-      0deg,
-      rgba(18, 27, 23, 0.016) 0px,
-      rgba(18, 27, 23, 0.016) 1px,
-      transparent 1px,
-      transparent 4px
-    ),
-    linear-gradient(178deg, #ecf4ee 0%, #e4eee6 48%, #d7e4db 100%);
-  background-size: 220px 220px, 180px 180px, 360px 360px, 100% 4px, 100% 100%;
-  overflow: hidden;
-}
-
-/* Inside of the left leaf = MINT DESK (sealed right against the spine seam) */
-.book-fold-face--mint {
-  transform: translateZ(0.5px);
-  border-top: 1px solid #94a89a;
-  border-bottom: 1px solid #94a89a;
-  border-left: 1px solid #94a89a;
-  border-right: 1px solid #6e8575;
-  box-shadow:
-    inset -28px 0 38px -18px rgba(10, 18, 14, 0.26),
-    inset 10px 0 18px -14px rgba(18, 30, 24, 0.14),
-    -3px 1px 0 -1px #e2ede5,
-    -4px 2px 0 -1px #9eb2a3,
-    0 28px 56px -10px rgba(14, 8, 3, 0.56),
-    0 8px 22px -4px rgba(14, 8, 3, 0.34);
-}
-
-/* Outside of the left leaf = closed [ front ] cover facing UP when folded shut over Ledger */
-.book-fold-face--front {
-  transform: rotateY(180deg) translateZ(0.5px);
-  border-top: 1px solid #94a89a;
-  border-bottom: 1px solid #94a89a;
-  border-left: 1px solid #6e8575;
-  border-right: 1px solid #94a89a;
-  box-shadow:
-    inset 22px 0 32px -18px rgba(12, 20, 16, 0.24),
-    inset -10px 0 18px -12px rgba(18, 30, 24, 0.12),
-    3px 1px 0 -1px #e2ede5,
-    4px 2px 0 -1px #9eb2a3,
-    0 28px 56px -10px rgba(14, 8, 3, 0.56),
-    0 8px 22px -4px rgba(14, 8, 3, 0.34);
-}
-
-/* Soft GPU-only cast shadow thrown onto Ledger by the lifting/closing front cover */
-.book-cast-shadow {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 4;
-  background: linear-gradient(
-    90deg,
-    rgba(10, 14, 11, 0.56) 0%,
-    rgba(14, 20, 16, 0.28) 38%,
-    rgba(14, 20, 16, 0.05) 74%,
-    transparent 100%
-  );
-  will-change: opacity, transform;
-}
-
-@keyframes bookCastOpen {
-  0% {
-    opacity: 0.65;
-    transform: translate3d(0%, 0, 0);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(-45%, 0, 0);
-  }
-}
-
-@keyframes bookCastClose {
-  0% {
-    opacity: 0;
-    transform: translate3d(-45%, 0, 0);
-  }
-  100% {
-    opacity: 0.6;
-    transform: translate3d(0%, 0, 0);
-  }
-}
-
-.book-cast-shadow--open {
-  animation: bookCastOpen 880ms cubic-bezier(0.34, 0.05, 0.18, 1) both;
-}
-
-.book-cast-shadow--close {
-  animation: bookCastClose 880ms cubic-bezier(0.32, 0.06, 0.18, 1) both;
-}
-
-/* GPU-composited curvature shading on each turning face */
-.book-face-shade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  will-change: opacity;
-}
-
-.book-face-shade--front {
-  background: linear-gradient(
-    90deg,
-    rgba(12, 20, 16, 0.16) 0%,
-    rgba(255, 255, 255, 0.28) 42%,
-    rgba(12, 20, 16, 0.34) 100%
-  );
-}
-
-.book-face-shade--mint {
-  background: linear-gradient(
-    270deg,
-    rgba(12, 20, 16, 0.28) 0%,
-    rgba(255, 255, 255, 0.22) 48%,
-    rgba(12, 20, 16, 0.26) 100%
-  );
-}
-
-@keyframes shadeFadeIn {
-  0% { opacity: 0; }
-  100% { opacity: 0.62; }
-}
-
-@keyframes shadeFadeOut {
-  0% { opacity: 0.62; }
-  100% { opacity: 0; }
-}
-
-.book-fold-left--open .book-face-shade--front {
-  animation: shadeFadeIn 880ms cubic-bezier(0.34, 0.05, 0.18, 1) both;
-}
-
-.book-fold-left--open .book-face-shade--mint {
-  animation: shadeFadeOut 880ms cubic-bezier(0.34, 0.05, 0.18, 1) both;
-}
-
-.book-fold-left--close .book-face-shade--front {
-  animation: shadeFadeOut 880ms cubic-bezier(0.32, 0.06, 0.18, 1) both;
-}
-
-.book-fold-left--close .book-face-shade--mint {
-  animation: shadeFadeIn 880ms cubic-bezier(0.32, 0.06, 0.18, 1) both;
+.np-sheet-settle {
+  animation: npSheetSettle 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes broadsheetUnfold {

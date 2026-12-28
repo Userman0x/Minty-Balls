@@ -223,10 +223,10 @@ export function NewsDropView({
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-24 pt-8 sm:px-6 lg:px-8">
+    <div className="@container mx-auto max-w-7xl px-4 pb-10 pt-6 sm:px-6 sm:pb-12 sm:pt-8 lg:px-7">
       <div className="oxford-rule-bottom pb-4">
         <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#53635b]">
-          Page Two · Typesetting &amp; Issues
+          Page Three · Typesetting &amp; Issues
         </p>
         <h1 className="balance-text mt-1 font-display text-3xl font-bold tracking-tight text-[#121b17] sm:text-4xl">
           Mint Desk
@@ -236,10 +236,10 @@ export function NewsDropView({
         </p>
       </div>
 
-      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+      <div className="mt-6 grid grid-cols-1 gap-6 @4xl:mt-8 @4xl:grid-cols-12 @4xl:gap-8 @4xl:items-start">
         <form
           onSubmit={handleSubmit}
-          className="space-y-5 border border-[#16211c] bg-[#f5faf6] p-4 sm:space-y-6 sm:p-6 lg:col-span-7"
+          className="space-y-5 border border-[#16211c] bg-[#f5faf6] p-4 sm:space-y-6 sm:p-6 @4xl:col-span-7"
         >
           {/* Network Mode (responsive short labels prevent narrow-phone overflow) */}
           <div>
@@ -267,8 +267,8 @@ export function NewsDropView({
                       : 'bg-[#f5faf6] text-[#36453e] hover:bg-[#dfeae2]'
                   }`}
                 >
-                  <span className="sm:hidden">{opt.short}</span>
-                  <span className="hidden sm:inline">{opt.full}</span>
+                  <span className="@lg:hidden">{opt.short}</span>
+                  <span className="hidden @lg:inline">{opt.full}</span>
                 </button>
               ))}
             </div>
@@ -325,7 +325,7 @@ export function NewsDropView({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+            <div className="grid grid-cols-3 gap-1.5 @md:grid-cols-5">
               {NEWS_GENRES.map((g) => {
                 const isIncluded = includedGenres.includes(g);
                 const isExcluded = excludedGenres.includes(g);
@@ -449,7 +449,7 @@ export function NewsDropView({
                   Base {formatSol(exactPriceSol, 3)} + Extra {formatSol(extraBuySol, 3)}
                 </span>
               </div>
-              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+              <div className="mt-2 flex flex-col gap-2 @lg:flex-row">
                 <input
                   id="extra-buy"
                   type="number"
@@ -463,7 +463,7 @@ export function NewsDropView({
                     setError('');
                   }}
                   placeholder="0"
-                  className="h-10 w-full border border-[#16211c] bg-[#f5faf6] px-3 font-mono text-base font-bold text-[#16211c] tabular-nums disabled:opacity-60 focus:outline-none sm:w-36 sm:text-sm"
+                  className="h-10 w-full border border-[#16211c] bg-[#f5faf6] px-3 font-mono text-base font-bold text-[#16211c] tabular-nums disabled:opacity-60 focus:outline-none @lg:w-36 @lg:text-sm"
                 />
                 <div className="grid flex-1 grid-cols-5 gap-1.5">
                   {['0', '0.1', '0.25', '0.5', '1'].map((val) => {
@@ -528,8 +528,8 @@ export function NewsDropView({
                 <span className="min-w-0">Total supply</span>
                 <span className="dotted-leader" aria-hidden="true" />
                 <span className="shrink-0 text-right font-mono font-semibold text-[#16211c] tabular-nums">
-                  <span className="sm:hidden">1B ({TOKEN_DECIMALS} dec)</span>
-                  <span className="hidden sm:inline">{TOTAL_SUPPLY.toLocaleString('en-US')} ({TOKEN_DECIMALS} dec)</span>
+                  <span className="@md:hidden">1B ({TOKEN_DECIMALS} dec)</span>
+                  <span className="hidden @md:inline">{TOTAL_SUPPLY.toLocaleString('en-US')} ({TOKEN_DECIMALS} dec)</span>
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -660,7 +660,7 @@ export function NewsDropView({
         </form>
 
         {/* Right Column: Press Receipt or Bulletproof Guarantees */}
-        <aside className="lg:col-span-5">
+        <aside className="@4xl:col-span-5">
           {lastResult ? (
             <div className="border-2 border-[#16211c] bg-[#f5faf6] p-4 sm:p-6">
               <div className="flex items-center justify-between gap-2 border-b border-[#16211c] pb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#145a42]">
