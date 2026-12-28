@@ -8,7 +8,18 @@ export const LIQUIDITY_TOKEN_RESERVE = TOTAL_SUPPLY - CURVE_TOKEN_SUPPLY; // 206
 export const VIRTUAL_SOL_INIT = 30;
 export const VIRTUAL_TOKEN_INIT = 1_073_000_000; // 279.9M virtual tail + 793.1M real curve supply
 export const GRADUATION_SOL_TARGET = 85;
-export const SOL_USD_REFERENCE = 185; // Display estimate only
+export const SOL_USD_REFERENCE = 185; // Fallback estimate before live price loads
+let liveSolUsdReference = SOL_USD_REFERENCE;
+
+export function setLiveSolUsdPrice(usd: number): void {
+  if (Number.isFinite(usd) && usd > 0) {
+    liveSolUsdReference = usd;
+  }
+}
+
+export function getLiveSolUsdPrice(): number {
+  return liveSolUsdReference;
+}
 
 // Default pump.fun bonding-curve fee split: 1.25% total (0.95% platform + 0.30% token creator)
 export const DEFAULT_TOTAL_FEE_PERCENT = 1.25;
@@ -279,8 +290,9 @@ export function formatSol(value: number, decimals = 3): string {
   return value.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: decimals });
 }
 
-export function formatUsdFromSol(sol: number): string {
-  const usd = sol * SOL_USD_REFERENCE;
+export function formatUsdFromSol(sol: number, customUsdPerSol?: number): string {
+  const rate = customUsdPerSol && Number.isFinite(customUsdPerSol) && customUsdPerSol > 0 ? customUsdPerSol : liveSolUsdReference;
+  const usd = sol * rate;
   if (!Number.isFinite(usd) || usd <= 0) return '$0';
   if (usd >= 1_000_000) return `$${(usd / 1_000_000).toFixed(2)}M`;
   if (usd >= 1_000) return `$${(usd / 1_000).toFixed(1)}K`;

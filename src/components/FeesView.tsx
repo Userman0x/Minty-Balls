@@ -46,6 +46,7 @@ interface FeesViewProps {
     network: SolanaNetwork;
     platformId: string;
   }) => Promise<{ signature: string; txExplorerUrl: string }>;
+  onClearAllTokens?: () => Promise<number>;
   onOpenWallet: () => void;
 }
 
@@ -59,6 +60,7 @@ export function FeesView({
   onSaveConfig,
   onRegisterPlatformConfig,
   onClaimPlatformFees,
+  onClearAllTokens,
   onOpenWallet,
 }: FeesViewProps) {
   const [feeWallet, setFeeWallet] = useState(config.feeWalletAddress);
@@ -67,6 +69,9 @@ export function FeesView({
   const [creatorFee, setCreatorFee] = useState(String(config.creatorFeePercent));
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
+  const [clearMsg, setClearMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const [llNet, setLlNet] = useState<SolanaNetwork>(solanaNetwork);
   const [llPlatformInfo, setLlPlatformInfo] = useState<DecodedLaunchLabPlatform | null>(null);
@@ -209,57 +214,60 @@ export function FeesView({
 
   return (
     <div className="mx-auto max-w-5xl px-4 pb-24 pt-8 sm:px-6 lg:px-8">
-      <div className="border-b-2 border-[#1c1917] pb-4">
-        <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#1c1917] sm:text-4xl">
+      <div className="oxford-rule-bottom pb-4">
+        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#53635b]">
+          Proprietor’s Desk · Treasury &amp; Splits
+        </p>
+        <h1 className="mt-1 font-display text-3xl font-bold tracking-tight text-[#121b17] sm:text-4xl">
           Fees &amp; Payouts
         </h1>
-        <p className="mt-1 text-sm text-[#44403c]">
+        <p className="mt-1 font-serif text-sm italic text-[#36453e]">
           {savedSplit.totalPct}% trade fee ({savedSplit.platformPct}% platform + {savedSplit.creatorPct}% creator) · Raydium LaunchLab charges {RAYDIUM_PROTOCOL_FEE_PERCENT}% on-chain.
         </p>
       </div>
 
       {/* Live Totals */}
-      <section className="rule-double-bottom grid grid-cols-2 divide-[#cfc7b4] border-x border-[#cfc7b4] bg-[#fbf9f4] sm:grid-cols-4 sm:divide-x">
+      <section className="rule-double-bottom grid grid-cols-2 divide-[#c2d2c6] border-x border-[#c2d2c6] bg-[#f5faf6] sm:grid-cols-4 sm:divide-x">
         <div className="p-4">
-          <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#57534e]">Fee Split</p>
-          <p className="mt-1 font-mono text-xl font-bold text-[#1c1917] tabular-nums">{savedSplit.totalPct}%</p>
-          <p className="font-mono text-[10px] text-[#57534e] tabular-nums">
+          <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#4d5e55]">Fee Split</p>
+          <p className="mt-1 font-mono text-xl font-bold text-[#16211c] tabular-nums">{savedSplit.totalPct}%</p>
+          <p className="font-mono text-[10px] text-[#4d5e55] tabular-nums">
             {savedSplit.platformPct}% plat · {savedSplit.creatorPct}% crtr
           </p>
         </div>
-        <div className="border-l border-[#cfc7b4] p-4">
-          <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#57534e]">Volume</p>
-          <p className="mt-1 font-mono text-xl font-bold text-[#1c1917] tabular-nums">
+        <div className="border-l border-[#c2d2c6] p-4">
+          <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#4d5e55]">Volume</p>
+          <p className="mt-1 font-mono text-xl font-bold text-[#16211c] tabular-nums">
             {formatSol(liveMetrics.totalVolumeSol, 2)} SOL
           </p>
-          <p className="font-mono text-[10px] text-[#57534e] tabular-nums">{liveMetrics.totalTrades} trades</p>
+          <p className="font-mono text-[10px] text-[#4d5e55] tabular-nums">{liveMetrics.totalTrades} trades</p>
         </div>
-        <div className="border-t border-[#cfc7b4] p-4 sm:border-t-0">
-          <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#14532d]">Platform Fees</p>
-          <p className="mt-1 font-mono text-xl font-bold text-[#14532d] tabular-nums">
+        <div className="border-t border-[#c2d2c6] p-4 sm:border-t-0">
+          <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#145a42]">Platform Fees</p>
+          <p className="mt-1 font-mono text-xl font-bold text-[#145a42] tabular-nums">
             {formatSol(liveMetrics.platformFeesSol, 4)} SOL
           </p>
-          <p className="font-mono text-[10px] text-[#57534e] tabular-nums">≈ {formatUsdFromSol(liveMetrics.platformFeesSol)}</p>
+          <p className="font-mono text-[10px] text-[#4d5e55] tabular-nums">≈ {formatUsdFromSol(liveMetrics.platformFeesSol)}</p>
         </div>
-        <div className="border-l border-t border-[#cfc7b4] p-4 sm:border-t-0">
+        <div className="border-l border-t border-[#c2d2c6] p-4 sm:border-t-0">
           <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#78350f]">Creator Rewards</p>
           <p className="mt-1 font-mono text-xl font-bold text-[#78350f] tabular-nums">
             {formatSol(liveMetrics.creatorFeesSol, 4)} SOL
           </p>
-          <p className="font-mono text-[10px] text-[#57534e] tabular-nums">≈ {formatUsdFromSol(liveMetrics.creatorFeesSol)}</p>
+          <p className="font-mono text-[10px] text-[#4d5e55] tabular-nums">≈ {formatUsdFromSol(liveMetrics.creatorFeesSol)}</p>
         </div>
       </section>
 
       {/* Raydium LaunchLab Platform Desk */}
-      <section className="mt-7 border-2 border-[#1c1917] bg-[#fbf9f4] p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1c1917] pb-3.5">
+      <section className="mt-7 border-2 border-[#16211c] bg-[#f5faf6] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#16211c] pb-3.5">
           <div>
-            <h2 className="font-display text-2xl font-bold text-[#1c1917]">Raydium LaunchLab Vault</h2>
-            <p className="text-xs text-[#44403c]">
+            <h2 className="font-display text-2xl font-bold text-[#16211c]">Raydium LaunchLab Vault</h2>
+            <p className="text-xs text-[#36453e]">
               Register your Platform PDA (~0.008 SOL rent) to enforce 100% LP burn and collect on-chain fees.
             </p>
           </div>
-          <div className="flex items-center border border-[#1c1917] divide-x divide-[#1c1917]">
+          <div className="flex items-center border border-[#16211c] divide-x divide-[#16211c]">
             {(['devnet', 'mainnet-beta'] as SolanaNetwork[]).map((net) => (
               <button
                 key={net}
@@ -269,7 +277,7 @@ export function FeesView({
                   setLlMsg(null);
                 }}
                 className={`px-3 py-1.5 font-mono text-[11px] font-semibold uppercase cursor-pointer ${
-                  llNet === net ? 'bg-[#1c1917] text-[#fbf9f4]' : 'bg-[#fbf9f4] text-[#44403c] hover:bg-[#ece6d8]'
+                  llNet === net ? 'bg-[#16211c] text-[#f5faf6]' : 'bg-[#f5faf6] text-[#36453e] hover:bg-[#dfeae2]'
                 }`}
               >
                 {net === 'devnet' ? 'Devnet' : 'Mainnet'}
@@ -279,56 +287,56 @@ export function FeesView({
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="border border-[#cfc7b4] bg-[#f6f1e6] p-3.5">
-            <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#57534e]">Program ({llNet})</p>
+          <div className="border border-[#c2d2c6] bg-[#eef5f0] p-3.5">
+            <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#4d5e55]">Program ({llNet})</p>
             <a
               href={getExplorerAddressUrl(LAUNCHLAB_CONFIG_BY_NETWORK[llNet].programId, llNet)}
               target="_blank"
               rel="noreferrer"
-              className="mt-1 inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#1c1917] hover:underline"
+              className="mt-1 inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#16211c] hover:underline"
             >
               {shortenAddress(LAUNCHLAB_CONFIG_BY_NETWORK[llNet].programId, 6)}
               <ExternalLink className="h-3 w-3" />
             </a>
           </div>
-          <div className="border border-[#cfc7b4] bg-[#f6f1e6] p-3.5">
-            <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#57534e]">
+          <div className="border border-[#c2d2c6] bg-[#eef5f0] p-3.5">
+            <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#4d5e55]">
               Platform PDA {isCustomLlPlatform ? '(Custom)' : '(Default)'}
             </p>
             <a
               href={getExplorerAddressUrl(activeLlPlatformId, llNet)}
               target="_blank"
               rel="noreferrer"
-              className="mt-1 inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#14532d] hover:underline"
+              className="mt-1 inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#145a42] hover:underline"
             >
               {shortenAddress(activeLlPlatformId, 6)}
               <ExternalLink className="h-3 w-3" />
             </a>
             {llPlatformInfo ? (
-              <p className="mt-0.5 font-mono text-[10px] text-[#57534e]">
+              <p className="mt-0.5 font-mono text-[10px] text-[#4d5e55]">
                 {(Number(llPlatformInfo.platformFeeRate) / 10_000).toFixed(2)}% plat ·{' '}
                 {(Number(llPlatformInfo.creatorFeeRate) / 10_000).toFixed(2)}% crtr
               </p>
             ) : null}
           </div>
-          <div className="border border-[#cfc7b4] bg-[#f6f1e6] p-3.5">
+          <div className="border border-[#c2d2c6] bg-[#eef5f0] p-3.5">
             <div className="flex items-center justify-between">
-              <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#57534e]">Claimable</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#4d5e55]">Claimable</p>
               <button
                 type="button"
                 onClick={refreshLaunchLabDesk}
                 disabled={llLoading}
                 aria-label="Refresh LaunchLab vault"
-                className="text-[#57534e] hover:text-[#1c1917] cursor-pointer"
+                className="text-[#4d5e55] hover:text-[#16211c] cursor-pointer"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${llLoading ? 'animate-spin' : ''}`} />
               </button>
             </div>
-            <p className="mt-1 font-mono text-lg font-bold text-[#14532d] tabular-nums">
+            <p className="mt-1 font-mono text-lg font-bold text-[#145a42] tabular-nums">
               {formatSol(llVaultSol, 4)} SOL
             </p>
             {walletBalanceSol !== null && walletAddress ? (
-              <p className="font-mono text-[10px] text-[#57534e]">Wallet: {formatSol(walletBalanceSol, 3)} SOL</p>
+              <p className="font-mono text-[10px] text-[#4d5e55]">Wallet: {formatSol(walletBalanceSol, 3)} SOL</p>
             ) : null}
           </div>
         </div>
@@ -338,7 +346,7 @@ export function FeesView({
             type="button"
             onClick={handleRegisterPda}
             disabled={llBusy || !isAdmin || !walletAddress || !onRegisterPlatformConfig}
-            className="min-h-[42px] border border-[#1c1917] bg-[#1c1917] px-5 py-2 font-mono text-xs font-semibold uppercase tracking-[0.07em] text-[#fbf9f4] hover:bg-[#292524] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+            className="min-h-[42px] border border-[#16211c] bg-[#16211c] px-5 py-2 font-mono text-xs font-semibold uppercase tracking-[0.07em] text-[#f5faf6] hover:bg-[#203029] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
           >
             {llBusy ? 'Working…' : isCustomLlPlatform ? 'Update Platform PDA' : 'Register Platform PDA'}
           </button>
@@ -347,7 +355,7 @@ export function FeesView({
             type="button"
             onClick={handleClaimVault}
             disabled={llBusy || !isCustomLlPlatform || !walletAddress || !onClaimPlatformFees}
-            className="min-h-[42px] border border-[#14532d] bg-[#14532d] px-5 py-2 font-mono text-xs font-semibold uppercase tracking-[0.07em] text-[#fbf9f4] hover:bg-[#166534] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+            className="min-h-[42px] border border-[#145a42] bg-[#145a42] px-5 py-2 font-mono text-xs font-semibold uppercase tracking-[0.07em] text-[#f5faf6] hover:bg-[#187153] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
           >
             Claim Vault Fees
           </button>
@@ -356,7 +364,7 @@ export function FeesView({
             <button
               type="button"
               onClick={onOpenWallet}
-              className="font-mono text-xs font-semibold uppercase text-[#14532d] underline cursor-pointer"
+              className="font-mono text-xs font-semibold uppercase text-[#145a42] underline cursor-pointer"
             >
               Connect Wallet
             </button>
@@ -367,7 +375,7 @@ export function FeesView({
           <div
             className={`mt-4 border px-3.5 py-2.5 text-xs font-medium ${
               llMsg.kind === 'ok'
-                ? 'border-[#14532d] bg-[#e9f0ea] text-[#14532d]'
+                ? 'border-[#145a42] bg-[#d7eae0] text-[#145a42]'
                 : 'border-[#991b1b] bg-[#f9ecea] text-[#991b1b]'
             }`}
           >
@@ -382,14 +390,14 @@ export function FeesView({
       </section>
 
       {/* Owner Settings */}
-      <section className="mt-7 border border-[#1c1917] bg-[#fbf9f4] p-5">
-        <h2 className="border-b border-[#cfc7b4] pb-2.5 font-display text-2xl font-bold text-[#1c1917]">
+      <section className="mt-7 border border-[#16211c] bg-[#f5faf6] p-5">
+        <h2 className="border-b border-[#c2d2c6] pb-2.5 font-display text-2xl font-bold text-[#16211c]">
           Payout &amp; Fee Settings
         </h2>
 
         <form onSubmit={handleSave} className="mt-4 space-y-4">
           <div>
-            <label htmlFor="fee-wallet" className="block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#1c1917]">
+            <label htmlFor="fee-wallet" className="block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#16211c]">
               Solana Payout Wallet
             </label>
             <input
@@ -399,13 +407,13 @@ export function FeesView({
               onChange={(e) => setFeeWallet(e.target.value)}
               disabled={!isAdmin}
               placeholder="Public Solana address"
-              className="mt-1.5 h-11 w-full border border-[#cfc7b4] bg-[#f6f1e6] px-3 font-mono text-sm text-[#1c1917] placeholder:text-[#78716c] disabled:opacity-60 focus:border-[#1c1917] focus:outline-none"
+              className="mt-1.5 h-11 w-full border border-[#c2d2c6] bg-[#eef5f0] px-3 font-mono text-sm text-[#16211c] placeholder:text-[#53635b] disabled:opacity-60 focus:border-[#16211c] focus:outline-none"
             />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label htmlFor="launch-fee" className="block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#1c1917]">
+              <label htmlFor="launch-fee" className="block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#16211c]">
                 Base Launch Buy (SOL)
               </label>
               <input
@@ -417,12 +425,12 @@ export function FeesView({
                 value={launchFee}
                 onChange={(e) => setLaunchFee(e.target.value)}
                 disabled={!isAdmin}
-                className="mt-1.5 h-11 w-full border border-[#cfc7b4] bg-[#f6f1e6] px-3 font-mono text-sm text-[#1c1917] tabular-nums disabled:opacity-60 focus:border-[#1c1917] focus:outline-none"
+                className="mt-1.5 h-11 w-full border border-[#c2d2c6] bg-[#eef5f0] px-3 font-mono text-sm text-[#16211c] tabular-nums disabled:opacity-60 focus:border-[#16211c] focus:outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="trade-fee" className="block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#1c1917]">
+              <label htmlFor="trade-fee" className="block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#16211c]">
                 Total Trade Fee (%)
               </label>
               <input
@@ -434,7 +442,7 @@ export function FeesView({
                 value={tradeFee}
                 onChange={(e) => setTradeFee(e.target.value)}
                 disabled={!isAdmin}
-                className="mt-1.5 h-11 w-full border border-[#cfc7b4] bg-[#f6f1e6] px-3 font-mono text-sm text-[#1c1917] tabular-nums disabled:opacity-60 focus:border-[#1c1917] focus:outline-none"
+                className="mt-1.5 h-11 w-full border border-[#c2d2c6] bg-[#eef5f0] px-3 font-mono text-sm text-[#16211c] tabular-nums disabled:opacity-60 focus:border-[#16211c] focus:outline-none"
               />
             </div>
 
@@ -451,9 +459,9 @@ export function FeesView({
                 value={creatorFee}
                 onChange={(e) => setCreatorFee(e.target.value)}
                 disabled={!isAdmin}
-                className="mt-1.5 h-11 w-full border border-[#cfc7b4] bg-[#f6f1e6] px-3 font-mono text-sm text-[#1c1917] tabular-nums disabled:opacity-60 focus:border-[#1c1917] focus:outline-none"
+                className="mt-1.5 h-11 w-full border border-[#c2d2c6] bg-[#eef5f0] px-3 font-mono text-sm text-[#16211c] tabular-nums disabled:opacity-60 focus:border-[#16211c] focus:outline-none"
               />
-              <p className="mt-1 font-mono text-[10px] font-semibold text-[#14532d]">
+              <p className="mt-1 font-mono text-[10px] font-semibold text-[#145a42]">
                 Platform keeps {previewSplit.platformPct}%
               </p>
             </div>
@@ -463,7 +471,7 @@ export function FeesView({
             <p
               className={`border px-3.5 py-2 text-xs font-medium ${
                 notice.kind === 'ok'
-                  ? 'border-[#14532d] bg-[#e9f0ea] text-[#14532d]'
+                  ? 'border-[#145a42] bg-[#d7eae0] text-[#145a42]'
                   : 'border-[#991b1b] bg-[#f9ecea] text-[#991b1b]'
               }`}
             >
@@ -475,17 +483,17 @@ export function FeesView({
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[42px] border border-[#1c1917] bg-[#1c1917] px-6 py-2 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#fbf9f4] hover:bg-[#292524] disabled:opacity-60 cursor-pointer"
+              className="min-h-[42px] border border-[#16211c] bg-[#16211c] px-6 py-2 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#f5faf6] hover:bg-[#203029] disabled:opacity-60 cursor-pointer"
             >
               {saving ? 'Saving…' : 'Save Settings'}
             </button>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 border border-[#cfc7b4] bg-[#ece6d8]/60 px-4 py-2.5 text-xs text-[#44403c]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border border-[#c2d2c6] bg-[#dfeae2]/60 px-4 py-2.5 text-xs text-[#36453e]">
               <span>Admin account required to change settings.</span>
               <button
                 type="button"
                 onClick={onOpenWallet}
-                className="font-mono font-semibold uppercase text-[#14532d] underline cursor-pointer"
+                className="font-mono font-semibold uppercase text-[#145a42] underline cursor-pointer"
               >
                 Sign in
               </button>
@@ -493,6 +501,76 @@ export function FeesView({
           )}
         </form>
       </section>
+
+      {isAdmin && onClearAllTokens ? (
+        <section className="mt-8 border border-[#991b1b] bg-[#f9ecea]/55 p-6">
+          <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7f1d1d]">
+            Reset Board · Clear All Issues
+          </h2>
+          <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-[#36453e]">
+            Permanently deletes all <strong className="font-mono text-[#121b17]">{tokens.length}</strong> published issue documents from Firestore so you can mint a fresh edition from scratch.
+          </p>
+
+          {clearMsg ? (
+            <p
+              className={`mt-3 border px-3.5 py-2 text-xs font-medium ${
+                clearMsg.kind === 'ok'
+                  ? 'border-[#145a42] bg-[#d7eae0] text-[#145a42]'
+                  : 'border-[#991b1b] bg-[#f9ecea] text-[#991b1b]'
+              }`}
+            >
+              {clearMsg.text}
+            </p>
+          ) : null}
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            {!confirmClear ? (
+              <button
+                type="button"
+                disabled={clearingAll || tokens.length === 0}
+                onClick={() => {
+                  setClearMsg(null);
+                  setConfirmClear(true);
+                }}
+                className="min-h-[40px] border border-[#991b1b] bg-[#f5faf6] px-5 py-2 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#991b1b] hover:bg-[#7f1d1d] hover:text-[#f5faf6] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+              >
+                Clear All Issues ({tokens.length})
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={clearingAll}
+                  onClick={async () => {
+                    setClearingAll(true);
+                    setClearMsg(null);
+                    try {
+                      const count = await onClearAllTokens();
+                      setConfirmClear(false);
+                      setClearMsg({ kind: 'ok', text: `Cleared ${count} issue${count === 1 ? '' : 's'}. Your front page is ready for a fresh start.` });
+                    } catch (err) {
+                      setClearMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Could not clear issues.' });
+                    } finally {
+                      setClearingAll(false);
+                    }
+                  }}
+                  className="min-h-[40px] border border-[#7f1d1d] bg-[#7f1d1d] px-5 py-2 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#f5faf6] hover:bg-[#991b1b] disabled:opacity-60 cursor-pointer"
+                >
+                  {clearingAll ? 'Clearing…' : `Confirm Delete All (${tokens.length})`}
+                </button>
+                <button
+                  type="button"
+                  disabled={clearingAll}
+                  onClick={() => setConfirmClear(false)}
+                  className="min-h-[40px] border border-[#16211c] bg-[#f5faf6] px-4 py-2 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#16211c] hover:bg-[#dfeae2] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </>
+            )}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

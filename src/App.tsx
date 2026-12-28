@@ -6,11 +6,20 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeesView } from './components/FeesView';
 import { Header } from './components/Header';
 import { LegalView } from './components/LegalView';
+import { MintLeafLogo } from './components/MintLeafLogo';
 import { NewsDropView, type DeployedNewsCoinResult } from './components/NewsDropView';
 import { PortfolioView } from './components/PortfolioView';
 import { TokenDetailView } from './components/TokenDetailView';
 import { WalletModal } from './components/WalletModal';
 import { renderNewsCoinArtwork } from './lib/artwork';
+import {
+  getMarketCapSol,
+  getSpotPriceSol,
+  quoteBuy,
+  setLiveSolUsdPrice,
+  VIRTUAL_SOL_INIT,
+  VIRTUAL_TOKEN_INIT,
+} from './lib/bondingCurve';
 import {
   ADMIN_EMAIL,
   auth,
@@ -40,6 +49,7 @@ import {
   type SolanaWalletProvider,
 } from './lib/solana';
 import {
+  clearAllTokens,
   DEFAULT_CONFIG,
   ensureUserProfile,
   executeCurveTrade,
@@ -72,6 +82,7 @@ import type {
 
 function MintyApp() {
   const [activeView, setActiveView] = useState<AppView>('board');
+  const [turnDir, setTurnDir] = useState<'forward' | 'back'>('forward');
   const [selectedTokenId, setSelectedTokenId] = useState<string>('');
   const [walletModalOpen, setWalletModalOpen] = useState(false);
 
@@ -106,6 +117,35 @@ function MintyApp() {
   const [lastNewsResult, setLastNewsResult] = useState<DeployedNewsCoinResult | null>(null);
   const [toppingUp, setToppingUp] = useState(false);
   const [toast, setToast] = useState<string>('');
+  const [solPriceUsd, setSolPriceUsd] = useState<number | null>(null);
+  const [solChange24h, setSolChange24h] = useState<number | null>(null);
+
+  // Live SOL/USD price used as the "price of the paper" and USD valuation formatter
+  useEffect(() => {
+    let cancelled = false;
+    const loadPrice = async () => {
+      try {
+        const resp = await fetch('/api/sol-price');
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const usd = Number(data?.usd);
+        if (!cancelled && Number.isFinite(usd) && usd > 0) {
+          setLiveSolUsdPrice(usd);
+          setSolPriceUsd(usd);
+          const chg = Number(data?.change24hPct);
+          setSolChange24h(Number.isFinite(chg) ? chg : null);
+        }
+      } catch {
+        // Keep last valid price
+      }
+    };
+    loadPrice();
+    const timer = window.setInterval(loadPrice, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -298,10 +338,25 @@ function MintyApp() {
     }
   };
 
+  const handleClearAllTokens = async (): Promise<number> => {
+    if (!isAdmin) {
+      throw new Error('Admin sign-in is required to clear all issues.');
+    }
+    const count = await clearAllTokens();
+    setTokens([]);
+    setSelectedTokenId('');
+    setLastNewsResult(null);
+    showToast(`Cleared ${count} issue${count === 1 ? '' : 's'}.`);
+    return count;
+  };
+
   const handleSendAndDeployNews = async (params: {
     amountSol: number;
     network: LaunchNetwork;
-    category?: string;
+    categories?: string[];
+    excludeCategories?: string[];
+    keyword?: string;
+    parody?: boolean;
   }) => {
     if (!uid) {
       setWalletModalOpen(true);
@@ -311,11 +366,22 @@ function MintyApp() {
       throw new Error('Launch buy amount must be between 0 and 80 SOL.');
     }
     const safeAmountSol = Number(params.amountSol.toFixed(6));
-    const chosenGenre = params.category && params.category !== 'All' ? params.category : '';
+    const categories = params.categories || [];
+    const excludeCategories = params.excludeCategories || [];
+    const keyword = (params.keyword || '').trim().slice(0, 80);
+    const isParody = Boolean(params.parody);
+
+    const scopeLabel = keyword
+      ? `matching "${keyword}"`
+      : categories.length > 0
+        ? `${categories.join(', ')}`
+        : 'live';
 
     setNewsDeploying(true);
     setNewsDeployStep(
-      chosenGenre ? `Scanning live ${chosenGenre} news…` : 'Scanning today’s live world news…'
+      isParody
+        ? `Typesetting parody edition from ${scopeLabel} news…`
+        : `Scanning ${scopeLabel} news…`
     );
 
     try {
@@ -323,7 +389,10 @@ function MintyApp() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          category: chosenGenre || 'All',
+          categories,
+          excludeCategories,
+          keyword,
+          parody: isParody,
           excludeTickers: tokens.slice(0, 50).map((t) => t.ticker),
           excludeUrls: tokens
             .map((t) => t.websiteUrl)
@@ -424,8 +493,14 @@ function MintyApp() {
       }
 
       setNewsDeployStep('Publishing your new coin to the live board…');
-      const genrePrefix = data.category ? `[${data.category}]` : '';
-      const fullPitch = [genrePrefix, data.description, data.headline ? `News: "${data.headline}"` : '']
+      const genrePrefix = isParody
+        ? data.category
+          ? `[Parody · ${data.category}]`
+          : '[Parody]'
+        : data.category
+          ? `[${data.category}]`
+          : '';
+      const fullPitch = [genrePrefix, data.description]
         .filter(Boolean)
         .join(' ')
         .slice(0, 240);
@@ -467,6 +542,55 @@ function MintyApp() {
         });
       }
 
+      const launchedNowMs = Date.now();
+      setTokens((prev) => {
+        if (prev.some((t) => t.id === tokenId)) return prev;
+        const initPrice = getSpotPriceSol(VIRTUAL_SOL_INIT, VIRTUAL_TOKEN_INIT);
+        const initMcap = getMarketCapSol(VIRTUAL_SOL_INIT, VIRTUAL_TOKEN_INIT);
+        const estQuote =
+          safeAmountSol > 0
+            ? quoteBuy(safeAmountSol, VIRTUAL_SOL_INIT, VIRTUAL_TOKEN_INIT, 0, config.tradeFeePercent)
+            : null;
+        const optimistic: TokenRecord = {
+          id: tokenId,
+          name: recordPayload.name,
+          ticker: recordPayload.ticker,
+          description: recordPayload.description,
+          imageUrl: recordPayload.imageUrl,
+          network: recordPayload.network,
+          protocol: recordPayload.protocol,
+          poolId: recordPayload.poolId,
+          platformId: recordPayload.platformId,
+          mintAddress: recordPayload.mintAddress,
+          txSignature: recordPayload.txSignature,
+          mintAuthorityRevoked: true,
+          creatorId: recordPayload.creatorId,
+          creatorName: recordPayload.creatorName,
+          creatorWallet: recordPayload.creatorWallet,
+          websiteUrl: recordPayload.websiteUrl,
+          twitterUrl: recordPayload.twitterUrl,
+          virtualSolReserve: estQuote ? estQuote.newVirtualSolReserve : VIRTUAL_SOL_INIT,
+          virtualTokenReserve: estQuote ? estQuote.newVirtualTokenReserve : VIRTUAL_TOKEN_INIT,
+          realSolRaised: estQuote ? estQuote.newRealSolRaised : 0,
+          totalVolumeSol: estQuote ? estQuote.grossSolAmount : 0,
+          currentPriceSol: estQuote ? estQuote.newPriceSol : initPrice,
+          marketCapSol: estQuote ? estQuote.newMarketCapSol : initMcap,
+          tradeCount: estQuote ? 1 : 0,
+          commentCount: 0,
+          status: estQuote?.graduated ? 'graduated' : 'bonding',
+          visibility: 'public',
+          priceHistory: [
+            {
+              t: launchedNowMs,
+              priceSol: estQuote ? estQuote.newPriceSol : initPrice,
+              marketCapSol: estQuote ? estQuote.newMarketCapSol : initMcap,
+            },
+          ],
+          createdAtMs: launchedNowMs,
+        };
+        return [optimistic, ...prev];
+      });
+
       setLastNewsResult({
         tokenId,
         name: data.name,
@@ -484,6 +608,7 @@ function MintyApp() {
         mintAddress,
         txSignature,
         solSent: safeAmountSol,
+        parody: Boolean(data.parody ?? isParody),
       });
 
       showToast(
@@ -676,7 +801,7 @@ function MintyApp() {
       network: params.network,
       platformFeePercent: params.platformFeePercent,
       creatorFeePercent: params.creatorFeePercent,
-      name: 'The Minty Gazette',
+      name: 'minty.news',
       web: window.location.origin,
     });
 
@@ -736,25 +861,43 @@ function MintyApp() {
   };
 
   const navigate = (view: AppView) => {
+    const order: Record<AppView, number> = {
+      board: 0,
+      news: 1,
+      token: 2,
+      portfolio: 3,
+      fees: 4,
+      legal: 5,
+    };
+    setTurnDir(order[view] < order[activeView] ? 'back' : 'forward');
     setActiveView(view);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  return (
-    <div className="flex min-h-screen flex-col bg-[#f6f1e6] text-[#1c1917]">
-      <Header
-        activeView={activeView}
-        onNavigate={navigate}
-        walletAddress={walletAddress}
-        userDisplayName={user?.displayName || ''}
-        onOpenWallet={() => setWalletModalOpen(true)}
-      />
+  const pageTurnKey = activeView === 'token' ? `token-${selectedTokenId}` : activeView;
 
-      <main className="flex-1">
-        {activeView === 'board' && (
-          <BoardView
+  return (
+    <div className="min-h-screen px-0 lg:px-6 xl:px-10">
+      <div className="broadsheet-sheet mx-auto flex min-h-screen max-w-[1320px] flex-col text-[#121b17] lg:min-h-[calc(100vh-2.75rem)]">
+        <Header
+          activeView={activeView}
+          onNavigate={navigate}
+          walletAddress={walletAddress}
+          userDisplayName={user?.displayName || ''}
+          onOpenWallet={() => setWalletModalOpen(true)}
+        />
+
+        <main className="page-turn-stage flex-1 overflow-x-clip">
+          <div
+            key={pageTurnKey}
+            className={turnDir === 'back' ? 'page-turn-back' : 'page-turn-forward'}
+          >
+            {activeView === 'board' && (
+              <BoardView
             tokens={tokens}
             config={config}
+            solPriceUsd={solPriceUsd}
+            solChange24h={solChange24h}
             loading={tokensLoading}
             error={tokensError}
             onSelectToken={(id) => {
@@ -814,11 +957,11 @@ function MintyApp() {
 
         {activeView === 'token' && !selectedToken && (
           <div className="mx-auto max-w-3xl px-4 py-20 text-center">
-            <h1 className="font-display text-3xl font-bold text-[#1c1917]">Edition not found</h1>
+            <h1 className="font-display text-3xl font-bold text-[#16211c]">Edition not found</h1>
             <button
               type="button"
               onClick={() => navigate('board')}
-              className="mt-4 border border-[#1c1917] bg-[#1c1917] px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#fbf9f4] hover:bg-[#292524] cursor-pointer"
+              className="mt-4 border border-[#16211c] bg-[#16211c] px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#f5faf6] hover:bg-[#203029] cursor-pointer"
             >
               Back to Front Page
             </button>
@@ -858,6 +1001,7 @@ function MintyApp() {
             onSaveConfig={handleSaveConfig}
             onRegisterPlatformConfig={handleRegisterPlatformConfig}
             onClaimPlatformFees={handleClaimPlatformFees}
+            onClearAllTokens={handleClearAllTokens}
             onOpenWallet={() => setWalletModalOpen(true)}
           />
         )}
@@ -885,42 +1029,49 @@ function MintyApp() {
         {activeView === 'legal' && (
           <LegalView config={config} onBack={() => navigate('board')} />
         )}
-      </main>
+          </div>
+        </main>
 
-      <footer className="rule-double-top bg-[#f6f1e6] pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
-        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+      <footer className="oxford-rule-top bg-[#eaf2ec] pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
+        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-10">
           <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-            <p className="font-display text-base font-extrabold tracking-tight text-[#1c1917] sm:text-lg">
-              The Minty
-            </p>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-[11px] uppercase tracking-[0.06em] text-[#57534e]">
-              <button type="button" onClick={() => navigate('board')} className="hover:text-[#1c1917] cursor-pointer">
-                Board
+            <div className="flex items-center gap-2.5">
+              <MintLeafLogo className="h-5 w-5 shrink-0 text-[#13503b]" />
+              <p className="font-masthead text-2xl leading-none text-[#121b17]">
+                Minty.News
+              </p>
+              <span className="ml-0.5 self-baseline font-mono text-[11px] tracking-[0.06em] text-[#53635b]">
+                minty.news · Est. MMXXVI
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 font-display text-[11px] uppercase tracking-[0.09em] text-[#36453e]">
+              <button type="button" onClick={() => navigate('board')} className="hover:text-[#121b17] cursor-pointer">
+                Front Page
               </button>
-              <button type="button" onClick={() => navigate('news')} className="hover:text-[#1c1917] cursor-pointer">
-                Launch
+              <button type="button" onClick={() => navigate('news')} className="hover:text-[#121b17] cursor-pointer">
+                Mint Desk
               </button>
-              <button type="button" onClick={() => navigate('portfolio')} className="hover:text-[#1c1917] cursor-pointer">
-                Portfolio
+              <button type="button" onClick={() => navigate('portfolio')} className="hover:text-[#121b17] cursor-pointer">
+                Ledger
               </button>
               <button
                 type="button"
                 onClick={() => navigate('legal')}
-                className="font-semibold text-[#991b1b] underline underline-offset-2 hover:text-[#1c1917] cursor-pointer"
+                className="font-semibold text-[#7f1d1d] underline underline-offset-2 hover:text-[#121b17] cursor-pointer"
               >
-                Disclaimer
+                Notices &amp; Terms
               </button>
             </div>
           </div>
 
-          <div className="mt-3 flex flex-col gap-1.5 border-t border-[#cfc7b4] pt-3 text-[11px] leading-relaxed text-[#57534e] sm:flex-row sm:items-center sm:justify-between">
-            <p className="max-w-3xl">
-              <strong className="font-semibold text-[#1c1917]">Risk:</strong> High volatility—only use funds you can afford to lose. Non-custodial software, not financial advice. 18+.
+          <div className="mt-3.5 flex flex-col gap-1.5 border-t border-[#b8cabd] pt-3 text-[11px] leading-relaxed text-[#53635b] sm:flex-row sm:items-center sm:justify-between">
+            <p className="max-w-3xl italic">
+              <strong className="not-italic font-semibold text-[#121b17]">Colophon &amp; Risk:</strong> High volatility—only commit funds you can afford to lose. Non-custodial software, not financial advice. 18+.
             </p>
             <button
               type="button"
               onClick={() => navigate('legal')}
-              className="shrink-0 self-start font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#1c1917] underline underline-offset-2 hover:text-[#991b1b] sm:self-auto cursor-pointer"
+              className="shrink-0 self-start font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#121b17] underline underline-offset-2 hover:text-[#7f1d1d] sm:self-auto cursor-pointer"
             >
               Terms &amp; Privacy →
             </button>
@@ -931,13 +1082,13 @@ function MintyApp() {
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 inset-x-0 z-30 flex min-h-14 items-stretch justify-around border-t-2 border-[#1c1917] bg-[#fbf9f4] pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed bottom-0 inset-x-0 z-30 flex min-h-14 items-stretch justify-around border-t-2 border-[#121b17] bg-[#f5faf6] pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {(
           [
-            { id: 'board', label: 'Board', icon: Newspaper },
-            { id: 'news', label: 'Launch', icon: Rocket },
-            { id: 'portfolio', label: 'Portfolio', icon: Wallet },
+            { id: 'board', label: 'Front', icon: Newspaper },
+            { id: 'news', label: 'Mint', icon: Rocket },
+            { id: 'portfolio', label: 'Ledger', icon: Wallet },
           ] as { id: AppView; label: string; icon: typeof Newspaper }[]
         ).map((item) => {
           const Icon = item.icon;
@@ -947,8 +1098,8 @@ function MintyApp() {
               key={item.id}
               type="button"
               onClick={() => navigate(item.id)}
-              className={`flex min-w-[64px] flex-1 flex-col items-center justify-center gap-0.5 border-t-2 font-mono text-[10px] font-semibold uppercase tracking-[0.04em] cursor-pointer ${
-                active ? 'border-[#1c1917] bg-[#ece6d8]/60 text-[#1c1917]' : 'border-transparent text-[#78716c]'
+              className={`flex min-w-[64px] flex-1 flex-col items-center justify-center gap-0.5 border-t-2 font-display text-[10px] font-semibold uppercase tracking-[0.06em] cursor-pointer ${
+                active ? 'border-[#121b17] bg-[#dce8df]/70 text-[#121b17]' : 'border-transparent text-[#53635b]'
               }`}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
@@ -990,11 +1141,14 @@ function MintyApp() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 left-1/2 z-50 max-w-[calc(100vw-2rem)] -translate-x-1/2 truncate border border-[#1c1917] bg-[#1c1917] px-4 py-2.5 text-center font-mono text-xs font-medium text-[#fbf9f4] md:bottom-6"
+          className="pointer-events-none fixed inset-x-4 bottom-20 z-50 flex justify-center md:bottom-6"
         >
-          {toast}
+          <div className="toast-enter pointer-events-auto max-w-md border border-[#121b17] bg-[#121b17] px-4 py-2.5 text-center font-mono text-xs font-medium text-[#f5faf6]">
+            {toast}
+          </div>
         </div>
       ) : null}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { shortenAddress } from '../lib/solana';
 import type { AppView } from '../types';
+import { MintLeafLogo } from './MintLeafLogo';
 
 interface HeaderProps {
   activeView: AppView;
@@ -11,9 +12,9 @@ interface HeaderProps {
 
 export function Header({ activeView, onNavigate, walletAddress, userDisplayName, onOpenWallet }: HeaderProps) {
   const navItems: { id: AppView; label: string }[] = [
-    { id: 'board', label: 'Board' },
-    { id: 'news', label: 'Launch' },
-    { id: 'portfolio', label: 'Portfolio' },
+    { id: 'board', label: 'Front Page' },
+    { id: 'news', label: 'Mint Desk' },
+    { id: 'portfolio', label: 'Ledger' },
   ];
 
   const actionLabel = walletAddress
@@ -23,17 +24,24 @@ export function Header({ activeView, onNavigate, walletAddress, userDisplayName,
       : 'Connect';
 
   return (
-    <header className="sticky top-0 z-30 border-b-2 border-[#1c1917] bg-[#f6f1e6]/95 backdrop-blur-xs">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:h-16 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 border-b border-[#121b17] bg-[#eaf2ec]/95 backdrop-blur-xs">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-8 px-4 sm:h-15 sm:px-6 lg:px-10">
         <button
           type="button"
           onClick={() => onNavigate('board')}
-          className="font-display text-xl font-extrabold tracking-tight text-[#1c1917] whitespace-nowrap shrink-0 cursor-pointer sm:text-2xl"
+          className={`inline-flex items-center gap-2 leading-none text-[#121b17] whitespace-nowrap shrink-0 cursor-pointer hover:opacity-80 transition-opacity ${
+            activeView === 'board'
+              ? 'font-mono text-xs font-semibold tracking-[0.08em] text-[#36453e]'
+              : 'font-masthead text-[1.45rem] sm:text-[1.65rem]'
+          }`}
         >
-          The Minty
+          <MintLeafLogo
+            className={activeView === 'board' ? 'h-4 w-4 shrink-0 text-[#13503b]' : 'h-5 w-5 shrink-0 text-[#13503b]'}
+          />
+          <span>{activeView === 'board' ? 'minty.news' : 'Minty.News'}</span>
         </button>
 
-        <nav className="hidden md:flex items-center gap-7" aria-label="Primary navigation">
+        <nav className="hidden md:flex items-center gap-8" aria-label="Primary navigation">
           {navItems.map((item) => {
             const isActive = activeView === item.id || (item.id === 'board' && activeView === 'token');
             return (
@@ -41,10 +49,10 @@ export function Header({ activeView, onNavigate, walletAddress, userDisplayName,
                 key={item.id}
                 type="button"
                 onClick={() => onNavigate(item.id)}
-                className={`border-b-2 py-1 text-sm font-medium tracking-wide transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`relative py-1.5 font-display text-[13px] tracking-[0.06em] uppercase transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
-                    ? 'border-[#1c1917] text-[#1c1917] font-semibold'
-                    : 'border-transparent text-[#57534e] hover:border-[#a8a29e] hover:text-[#1c1917]'
+                    ? 'text-[#121b17] font-bold after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#121b17]'
+                    : 'text-[#5b5145] hover:text-[#121b17]'
                 }`}
               >
                 {item.label}
@@ -57,10 +65,10 @@ export function Header({ activeView, onNavigate, walletAddress, userDisplayName,
           <button
             type="button"
             onClick={onOpenWallet}
-            className={`min-h-[38px] px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.07em] transition-colors whitespace-nowrap shrink-0 cursor-pointer border sm:min-h-[40px] sm:px-4 ${
+            className={`letterpress-btn min-h-[38px] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] whitespace-nowrap shrink-0 cursor-pointer border sm:min-h-[38px] sm:px-5 ${
               walletAddress || userDisplayName
-                ? 'border-[#1c1917] bg-[#fbf9f4] text-[#1c1917] hover:bg-[#ece6d8] font-mono normal-case tracking-normal text-xs'
-                : 'border-[#1c1917] bg-[#1c1917] text-[#fbf9f4] hover:bg-[#292524]'
+                ? 'border-[#121b17] bg-[#f5faf6] text-[#121b17] hover:bg-[#dce8df] font-mono normal-case tracking-normal text-xs'
+                : 'border-[#121b17] bg-[#121b17] text-[#f5faf6] hover:bg-[#203029]'
             }`}
           >
             {actionLabel}

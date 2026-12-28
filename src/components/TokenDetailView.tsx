@@ -24,6 +24,7 @@ import {
   TOKEN_DECIMALS,
   TOTAL_SUPPLY,
 } from '../lib/bondingCurve';
+import { parseBroadsheetMeta } from '../lib/textUtils';
 import {
   fetchCpmmPoolSnapshot,
   getRaydiumSwapUrl,
@@ -257,7 +258,9 @@ export function TokenDetailView({
   }, [token]);
 
   const handleCopyMint = () => {
-    navigator.clipboard?.writeText(token.mintAddress);
+    const value = token.mintAddress || token.id;
+    if (!value) return;
+    navigator.clipboard?.writeText(value);
     setCopiedMint(true);
     setTimeout(() => setCopiedMint(false), 1800);
   };
@@ -410,81 +413,115 @@ export function TokenDetailView({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-[#57534e] hover:text-[#1c1917] cursor-pointer"
+        className="letterpress-btn inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.09em] text-[#53635b] hover:text-[#121b17] cursor-pointer"
       >
         <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-        Back to Board
+        Back to Front Page
       </button>
 
       <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
         {/* Main Left Column (below Order Ticket on mobile for instant trading) */}
         <div className="order-2 space-y-5 lg:order-1 lg:col-span-8 lg:space-y-6">
-          {/* Masthead Token Header */}
-          <div className="flex flex-col gap-5 border-b-2 border-[#1c1917] pb-6 sm:flex-row sm:items-start">
+          {/* Broadsheet Feature Header */}
+          <div className="oxford-rule-bottom flex flex-col gap-5 pb-6 sm:flex-row sm:items-start">
             <div className="editorial-plate shrink-0 self-start p-[4px]">
               <TokenImage
                 src={token.imageUrl}
-                alt={`${token.name} artwork`}
+                alt={`${token.name} engraving`}
                 ticker={token.ticker}
                 fit="contain"
                 className="h-24 w-24 sm:h-28 sm:w-28"
               />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-baseline gap-2.5">
-                <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#1c1917] sm:text-4xl">
-                  {token.name}
-                </h1>
-                <span className="font-mono text-base font-semibold text-[#57534e]">${token.ticker}</span>
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] uppercase tracking-[0.05em] text-[#57534e]">
-                <span>
-                  {token.network === 'sandbox'
-                    ? 'Sandbox curve'
-                    : isLaunchLab
-                      ? `Raydium LaunchLab · ${token.network === 'devnet' ? 'Devnet' : 'Mainnet'}`
-                      : token.network === 'devnet'
-                        ? 'Solana Devnet SPL'
-                        : 'Solana Mainnet SPL'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{isGraduated ? 'Graduated' : 'Bonding'}</span>
-                <span aria-hidden="true">·</span>
-                <span>By {token.creatorName}</span>
-                <span aria-hidden="true">·</span>
-                <span>{formatRelativeTime(token.createdAtMs)}</span>
-                {token.mintAuthorityRevoked ? (
+              {(() => {
+                const meta = parseBroadsheetMeta(token.description || 'Published on Minty.News.');
+                const dispatchCategory = meta.genre;
+                const bodyDesc = meta.body || 'Published on Minty.News.';
+                return (
                   <>
-                    <span aria-hidden="true">·</span>
-                    <span>Mint locked</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#7f1d1d]">
+                        Special Edition Dispatch{dispatchCategory ? ` · ${dispatchCategory}` : ''}
+                      </p>
+                      {meta.isParody ? (
+                        <span className="border border-[#7f1d1d] bg-[#f9ecea] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-[#7f1d1d]">
+                          Parody
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-baseline gap-2.5">
+                      <h1 className="font-display text-3xl font-bold tracking-tight text-[#121b17] sm:text-4xl">
+                        {token.name}
+                      </h1>
+                      <span className="font-serif text-base italic text-[#53635b]">
+                        (<span className="not-italic font-mono text-sm font-semibold text-[#121b17]">${token.ticker}</span>)
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] uppercase tracking-[0.05em] text-[#4d5e55]">
+                      <span>
+                        {token.network === 'sandbox'
+                          ? 'Sandbox curve'
+                          : isLaunchLab
+                            ? `Raydium LaunchLab · ${token.network === 'devnet' ? 'Devnet' : 'Mainnet'}`
+                            : token.network === 'devnet'
+                              ? 'Solana Devnet SPL'
+                              : 'Solana Mainnet SPL'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{isGraduated ? 'Graduated' : 'Bonding'}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>By {token.creatorName}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{formatRelativeTime(token.createdAtMs)}</span>
+                      {token.mintAuthorityRevoked ? (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>Mint locked</span>
+                        </>
+                      ) : null}
+                    </div>
+                    <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-[#36453e]">
+                      {bodyDesc}
+                    </p>
+                    {meta.sourceHeadline ? (
+                      <p className="mt-2 max-w-2xl font-serif text-[13px] italic leading-relaxed text-[#53635b]">
+                        <span className="mr-1.5 not-italic font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-[#7f1d1d]">
+                          Headline
+                        </span>
+                        “{meta.sourceHeadline}”
+                      </p>
+                    ) : null}
                   </>
-                ) : null}
-              </div>
-              <p className="drop-cap mt-3 max-w-2xl text-sm leading-relaxed text-[#44403c]">
-                {token.description || `Published on The Minty Gazette.`}
-              </p>
+                );
+              })()}
 
-              <div className="mt-3 flex flex-wrap items-center gap-4 font-mono text-xs">
+              <div className="clear-both mt-3.5 flex flex-wrap items-center gap-4 font-mono text-xs">
                 <button
                   type="button"
                   onClick={handleCopyMint}
-                  className="inline-flex items-center gap-1.5 text-[#57534e] hover:text-[#1c1917] cursor-pointer"
+                  title={token.mintAddress ? 'Copy contract address' : 'Copy issue ID'}
+                  className="inline-flex items-center gap-1.5 text-[#4d5e55] underline decoration-[#b8cabd] underline-offset-4 hover:text-[#16211c] hover:decoration-[#16211c] cursor-pointer"
                 >
-                  {copiedMint ? <Check className="h-3.5 w-3.5 text-[#14532d]" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedMint ? 'Copied CA' : shortenAddress(token.mintAddress, 6)}
+                  {copiedMint ? <Check className="h-3.5 w-3.5 text-[#145a42]" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedMint
+                    ? 'Copied CA'
+                    : token.mintAddress
+                      ? shortenAddress(token.mintAddress, 6)
+                      : `CA: ${shortenAddress(token.id, 5)}`}
                 </button>
                 <button
                   type="button"
                   onClick={handleShare}
-                  className="inline-flex items-center gap-1 text-[#57534e] hover:text-[#1c1917] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[#4d5e55] hover:text-[#16211c] cursor-pointer"
                 >
-                  {copiedShare ? <Check className="h-3.5 w-3.5 text-[#14532d]" /> : <Share2 className="h-3.5 w-3.5" />}
+                  {copiedShare ? <Check className="h-3.5 w-3.5 text-[#145a42]" /> : <Share2 className="h-3.5 w-3.5" />}
                   {copiedShare ? 'Link copied' : 'Share'}
                 </button>
                 <button
                   type="button"
                   onClick={handleToggleSave}
-                  className="inline-flex items-center gap-1 text-[#57534e] hover:text-[#92400e] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[#4d5e55] hover:text-[#92400e] cursor-pointer"
                 >
                   <Star className={`h-3.5 w-3.5 ${savedIds.includes(token.id) ? 'fill-[#b45309] text-[#b45309]' : ''}`} />
                   {savedIds.includes(token.id) ? 'Saved' : 'Save'}
@@ -494,7 +531,7 @@ export function TokenDetailView({
                     href={getExplorerAddressUrl(token.mintAddress, token.network as 'devnet' | 'mainnet-beta')}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-[#14532d] hover:underline"
+                    className="inline-flex items-center gap-1 font-medium text-[#145a42] hover:underline"
                   >
                     Mint Explorer <ExternalLink className="h-3 w-3" />
                   </a>
@@ -504,7 +541,7 @@ export function TokenDetailView({
                     href={getExplorerAddressUrl(token.poolId, solNet)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-[#14532d] hover:underline"
+                    className="inline-flex items-center gap-1 font-medium text-[#145a42] hover:underline"
                   >
                     LaunchLab Pool <ExternalLink className="h-3 w-3" />
                   </a>
@@ -514,7 +551,7 @@ export function TokenDetailView({
                     href={getExplorerTxUrl(token.txSignature, token.network as 'devnet' | 'mainnet-beta')}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[#57534e] hover:text-[#1c1917] hover:underline"
+                    className="inline-flex items-center gap-1 text-[#4d5e55] hover:text-[#16211c] hover:underline"
                   >
                     Launch tx <ExternalLink className="h-3 w-3" />
                   </a>
@@ -524,7 +561,7 @@ export function TokenDetailView({
                     href={token.websiteUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-[#14532d] hover:underline"
+                    className="inline-flex items-center gap-1 font-medium text-[#145a42] hover:underline"
                   >
                     Source article <ExternalLink className="h-3 w-3" />
                   </a>
@@ -534,7 +571,7 @@ export function TokenDetailView({
                     href={token.twitterUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-[#57534e] hover:text-[#1c1917] hover:underline"
+                    className="text-[#4d5e55] hover:text-[#16211c] hover:underline"
                   >
                     X / Twitter
                   </a>
@@ -544,40 +581,40 @@ export function TokenDetailView({
           </div>
 
           {/* 4-Metric End-User Strip */}
-          <div className="rule-double-y grid grid-cols-2 divide-[#cfc7b4] sm:grid-cols-4 sm:divide-x">
+          <div className="rule-double-y grid grid-cols-2 divide-[#c2d2c6] sm:grid-cols-4 sm:divide-x">
             <div className="py-3 pr-3 sm:px-3 first:sm:pl-0">
-              <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#57534e]">Price</p>
-              <p className="mt-0.5 font-mono text-sm font-bold text-[#1c1917] tabular-nums">
+              <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#4d5e55]">Price</p>
+              <p className="mt-0.5 font-mono text-sm font-bold text-[#16211c] tabular-nums">
                 {formatPriceSol(effectivePriceSol)}
               </p>
             </div>
-            <div className="border-l border-[#cfc7b4] py-3 pl-3 sm:px-3">
-              <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#57534e]">Market Cap</p>
-              <p className="mt-0.5 font-mono text-sm font-bold text-[#1c1917] tabular-nums">
+            <div className="border-l border-[#c2d2c6] py-3 pl-3 sm:px-3">
+              <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#4d5e55]">Market Cap</p>
+              <p className="mt-0.5 font-mono text-sm font-bold text-[#16211c] tabular-nums">
                 {formatUsdFromSol(effectiveMcapSol)}
               </p>
             </div>
-            <div className="border-t border-[#cfc7b4] py-3 pr-3 sm:border-t-0 sm:px-3">
-              <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#14532d]">Bonded</p>
-              <p className="mt-0.5 font-mono text-sm font-bold text-[#14532d] tabular-nums">
+            <div className="border-t border-[#c2d2c6] py-3 pr-3 sm:border-t-0 sm:px-3">
+              <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#145a42]">Bonded</p>
+              <p className="mt-0.5 font-mono text-sm font-bold text-[#145a42] tabular-nums">
                 {isGraduated ? '100%' : `${progressPct.toFixed(1)}%`}
               </p>
             </div>
-            <div className="border-l border-t border-[#cfc7b4] py-3 pl-3 sm:border-t-0 sm:px-3">
-              <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#57534e]">Volume</p>
-              <p className="mt-0.5 font-mono text-sm font-bold text-[#1c1917] tabular-nums">
+            <div className="border-l border-t border-[#c2d2c6] py-3 pl-3 sm:border-t-0 sm:px-3">
+              <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#4d5e55]">Volume</p>
+              <p className="mt-0.5 font-mono text-sm font-bold text-[#16211c] tabular-nums">
                 {formatSol(token.totalVolumeSol, 2)} SOL
               </p>
             </div>
           </div>
 
           {/* Chart */}
-          <div className="border border-[#1c1917] bg-[#fbf9f4] p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#cfc7b4] pb-3">
-              <h2 className="font-display text-lg font-bold text-[#1c1917]">
-                Price Chart <span className="font-sans text-sm font-normal italic text-[#57534e]">(market cap in SOL)</span>
+          <div className="border border-[#16211c] bg-[#f5faf6] p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#c2d2c6] pb-3">
+              <h2 className="font-display text-lg font-bold text-[#16211c]">
+                Price Chart <span className="font-sans text-sm font-normal italic text-[#4d5e55]">(market cap in SOL)</span>
               </h2>
-              <span className="font-mono text-xs text-[#57534e] tabular-nums">
+              <span className="font-mono text-xs text-[#4d5e55] tabular-nums">
                 {formatSol(effectiveRealSol, 2)} / 85 SOL · Supply {formatTokenAmount(TOTAL_SUPPLY)}
               </span>
             </div>
@@ -586,14 +623,14 @@ export function TokenDetailView({
                 <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="curveFillInk" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#14532d" stopOpacity={0.22} />
-                      <stop offset="95%" stopColor="#14532d" stopOpacity={0.01} />
+                      <stop offset="5%" stopColor="#145a42" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#145a42" stopOpacity={0.01} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="2 3" stroke="#cfc7b4" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fill: '#57534e', fontSize: 11, fontFamily: 'JetBrains Mono' }} axisLine={{ stroke: '#1c1917' }} tickLine={false} />
+                  <CartesianGrid strokeDasharray="2 3" stroke="#c2d2c6" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: '#4d5e55', fontSize: 11, fontFamily: 'JetBrains Mono' }} axisLine={{ stroke: '#16211c' }} tickLine={false} />
                   <YAxis
-                    tick={{ fill: '#57534e', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                    tick={{ fill: '#4d5e55', fontSize: 11, fontFamily: 'JetBrains Mono' }}
                     axisLine={false}
                     tickLine={false}
                     width={52}
@@ -601,19 +638,19 @@ export function TokenDetailView({
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#fbf9f4',
-                      borderColor: '#1c1917',
+                      backgroundColor: '#f5faf6',
+                      borderColor: '#16211c',
                       borderRadius: '0px',
                       fontSize: '12px',
                       fontFamily: 'JetBrains Mono',
-                      color: '#1c1917',
+                      color: '#16211c',
                     }}
                     formatter={(val: unknown) => [`${Number(val).toFixed(2)} SOL`, 'Market cap']}
                   />
                   <Area
                     type="monotone"
                     dataKey="mcap"
-                    stroke="#14532d"
+                    stroke="#145a42"
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#curveFillInk)"
@@ -624,24 +661,24 @@ export function TokenDetailView({
           </div>
 
           {/* Pump.fun Circulating Supply & Reserves */}
-          <div className="border border-[#cfc7b4] bg-[#fbf9f4] p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#cfc7b4] pb-3">
-              <h2 className="font-display text-lg font-bold text-[#1c1917]">
+          <div className="border border-[#c2d2c6] bg-[#f5faf6] p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#c2d2c6] pb-3">
+              <h2 className="font-display text-lg font-bold text-[#16211c]">
                 Circulating Supply &amp; Reserves
               </h2>
-              <span className="font-mono text-xs text-[#57534e] tabular-nums">
+              <span className="font-mono text-xs text-[#4d5e55] tabular-nums">
                 {formatTokenAmount(TOTAL_SUPPLY)} total · {TOKEN_DECIMALS} decimals
               </span>
             </div>
 
-            <div className="mt-4 flex h-3 w-full overflow-hidden border border-[#1c1917] bg-[#ece6d8]">
+            <div className="mt-4 flex h-3 w-full overflow-hidden border border-[#16211c] bg-[#dfeae2]">
               <div
-                className="h-full bg-[#14532d]"
+                className="h-full bg-[#145a42]"
                 style={{ width: `${(curveStats.curveSold / TOTAL_SUPPLY) * 100}%` }}
                 title="Sold on bonding curve"
               />
               <div
-                className="h-full bg-[#cfc7b4]"
+                className="h-full bg-[#c2d2c6]"
                 style={{ width: `${(curveStats.curveRemaining / TOTAL_SUPPLY) * 100}%` }}
                 title="Remaining on bonding curve"
               />
@@ -654,26 +691,26 @@ export function TokenDetailView({
 
             <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
               <div>
-                <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[#57534e]">
-                  <span className="inline-block h-2 w-2 bg-[#14532d]" aria-hidden="true" />
+                <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[#4d5e55]">
+                  <span className="inline-block h-2 w-2 bg-[#145a42]" aria-hidden="true" />
                   Sold on Curve
                 </p>
-                <p className="mt-1 font-mono text-sm font-bold text-[#1c1917] tabular-nums">
+                <p className="mt-1 font-mono text-sm font-bold text-[#16211c] tabular-nums">
                   {formatTokenAmount(curveStats.curveSold)}
                 </p>
-                <p className="font-mono text-[10px] text-[#57534e] tabular-nums">
+                <p className="font-mono text-[10px] text-[#4d5e55] tabular-nums">
                   {((curveStats.curveSold / TOTAL_SUPPLY) * 100).toFixed(2)}% of total
                 </p>
               </div>
               <div>
-                <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[#57534e]">
-                  <span className="inline-block h-2 w-2 border border-[#1c1917] bg-[#cfc7b4]" aria-hidden="true" />
+                <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[#4d5e55]">
+                  <span className="inline-block h-2 w-2 border border-[#16211c] bg-[#c2d2c6]" aria-hidden="true" />
                   Curve Left
                 </p>
-                <p className="mt-1 font-mono text-sm font-bold text-[#1c1917] tabular-nums">
+                <p className="mt-1 font-mono text-sm font-bold text-[#16211c] tabular-nums">
                   {formatTokenAmount(curveStats.curveRemaining)}
                 </p>
-                <p className="font-mono text-[10px] text-[#57534e] tabular-nums">
+                <p className="font-mono text-[10px] text-[#4d5e55] tabular-nums">
                   {((curveStats.curveRemaining / TOTAL_SUPPLY) * 100).toFixed(2)}% of total
                 </p>
               </div>
@@ -685,25 +722,25 @@ export function TokenDetailView({
                 <p className="mt-1 font-mono text-sm font-bold text-[#78350f] tabular-nums">
                   {formatTokenAmount(curveStats.lpReserved)}
                 </p>
-                <p className="font-mono text-[10px] text-[#57534e] tabular-nums">
+                <p className="font-mono text-[10px] text-[#4d5e55] tabular-nums">
                   20.69% burned on grad
                 </p>
               </div>
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#57534e]">
+                <p className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#4d5e55]">
                   Creator Reward
                 </p>
                 <p className="mt-1 font-mono text-sm font-bold text-[#78350f] tabular-nums">
                   {feeSplit.creatorPct}% / trade
                 </p>
-                <p className="truncate font-sans text-[11px] italic text-[#57534e]" title={token.creatorName}>
+                <p className="truncate font-sans text-[11px] italic text-[#4d5e55]" title={token.creatorName}>
                   to {token.creatorName}
                 </p>
               </div>
             </div>
 
-            <div className="mt-4 border-t border-[#cfc7b4] bg-[#ece6d8]/55 px-3.5 py-2.5 text-xs leading-relaxed text-[#44403c]">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#14532d]">
+            <div className="mt-4 border-t border-[#c2d2c6] bg-[#dfeae2]/55 px-3.5 py-2.5 text-xs leading-relaxed text-[#36453e]">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#145a42]">
                 LP Locked · Same Mechanism as pump.fun
               </span>{' '}
               — While bonding, liquidity stays inside {isLaunchLab ? 'Raydium LaunchLab’s audited program vaults' : 'the bonding-curve reserve'} and cannot be withdrawn. At 85 SOL, it migrates automatically to Raydium CPMM with <strong>100% of LP tokens permanently burned</strong> on custom platform launches (note: tokens bought by the creator at launch are held normally, unvested).
@@ -711,15 +748,15 @@ export function TokenDetailView({
           </div>
 
           {/* Trades / Reader Letters Tabs */}
-          <div className="border border-[#cfc7b4] bg-[#fbf9f4] p-5">
-            <div className="flex items-center gap-6 border-b border-[#1c1917] pb-3">
+          <div className="border border-[#c2d2c6] bg-[#f5faf6] p-5">
+            <div className="flex items-center gap-6 border-b border-[#16211c] pb-3">
               <button
                 type="button"
                 onClick={() => setTab('trades')}
                 className={`border-b-2 pb-1 font-mono text-xs font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer ${
                   tab === 'trades'
-                    ? 'border-[#1c1917] text-[#1c1917]'
-                    : 'border-transparent text-[#57534e] hover:text-[#1c1917]'
+                    ? 'border-[#16211c] text-[#16211c]'
+                    : 'border-transparent text-[#4d5e55] hover:text-[#16211c]'
                 }`}
               >
                 Trades ({trades.length})
@@ -729,8 +766,8 @@ export function TokenDetailView({
                 onClick={() => setTab('comments')}
                 className={`border-b-2 pb-1 font-mono text-xs font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer ${
                   tab === 'comments'
-                    ? 'border-[#1c1917] text-[#1c1917]'
-                    : 'border-transparent text-[#57534e] hover:text-[#1c1917]'
+                    ? 'border-[#16211c] text-[#16211c]'
+                    : 'border-transparent text-[#4d5e55] hover:text-[#16211c]'
                 }`}
               >
                 Comments ({comments.length})
@@ -739,12 +776,12 @@ export function TokenDetailView({
 
             {tab === 'trades' ? (
               trades.length === 0 ? (
-                <p className="py-8 text-center text-sm italic text-[#57534e]">No trades recorded yet. Place the first order on the right.</p>
+                <p className="py-8 text-center text-sm italic text-[#4d5e55]">No trades recorded yet. Place the first order on the right.</p>
               ) : (
                 <div className="mt-3 overflow-x-hidden sm:overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
-                      <tr className="border-b border-[#cfc7b4] bg-[#ece6d8]/60 font-mono text-[10px] uppercase tracking-[0.08em] text-[#44403c]">
+                      <tr className="border-b border-[#c2d2c6] bg-[#dfeae2]/60 font-mono text-[10px] uppercase tracking-[0.08em] text-[#36453e]">
                         <th className="py-2 pl-2 pr-2 sm:pr-3">Side</th>
                         <th className="py-2 pr-2 text-right sm:pr-3">SOL</th>
                         <th className="py-2 pr-2 text-right sm:pr-3">${token.ticker}</th>
@@ -752,25 +789,25 @@ export function TokenDetailView({
                         <th className="py-2 pr-2 text-right">When</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#cfc7b4]">
+                    <tbody className="divide-y divide-[#c2d2c6]">
                       {trades.map((tr) => {
                         return (
-                          <tr key={tr.id} className="even:bg-[#ece6d8]/30 hover:bg-[#ece6d8]/60">
+                          <tr key={tr.id} className="even:bg-[#dfeae2]/30 hover:bg-[#dfeae2]/60">
                             <td
                               className={`py-2.5 pl-2 pr-2 font-mono text-[11px] font-semibold uppercase sm:pr-3 ${
-                                tr.side === 'buy' ? 'text-[#14532d]' : 'text-[#991b1b]'
+                                tr.side === 'buy' ? 'text-[#145a42]' : 'text-[#991b1b]'
                               }`}
                             >
                               {tr.side === 'buy' ? 'Buy' : 'Sell'}
                             </td>
-                            <td className="py-2.5 pr-2 text-right font-mono text-xs text-[#1c1917] tabular-nums sm:pr-3">
+                            <td className="py-2.5 pr-2 text-right font-mono text-xs text-[#16211c] tabular-nums sm:pr-3">
                               {formatSol(tr.solAmount, 3)}
                             </td>
-                            <td className="py-2.5 pr-2 text-right font-mono text-xs text-[#44403c] tabular-nums sm:pr-3">
+                            <td className="py-2.5 pr-2 text-right font-mono text-xs text-[#36453e] tabular-nums sm:pr-3">
                               {formatTokenAmount(tr.tokenAmount)}
                             </td>
-                            <td className="hidden py-2.5 pr-3 font-medium text-[#1c1917] sm:table-cell">{tr.traderName}</td>
-                            <td className="py-2.5 pr-2 text-right font-mono text-[11px] text-[#57534e] whitespace-nowrap">
+                            <td className="hidden py-2.5 pr-3 font-medium text-[#16211c] sm:table-cell">{tr.traderName}</td>
+                            <td className="py-2.5 pr-2 text-right font-mono text-[11px] text-[#4d5e55] whitespace-nowrap">
                               {formatRelativeTime(tr.createdAtMs)}
                             </td>
                           </tr>
@@ -789,28 +826,28 @@ export function TokenDetailView({
                     value={commentText}
                     onChange={(e) => setCommentText(e.target.value)}
                     placeholder={currentUserId ? 'Write a comment about this coin…' : 'Sign in to post a comment'}
-                    className="h-11 flex-1 border border-[#cfc7b4] bg-[#f6f1e6] px-3 text-sm text-[#1c1917] placeholder:text-[#78716c] focus:border-[#1c1917] focus:outline-none"
+                    className="h-11 flex-1 border border-[#c2d2c6] bg-[#eef5f0] px-3 text-sm text-[#16211c] placeholder:text-[#53635b] focus:border-[#16211c] focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={postingComment}
-                    className="h-11 shrink-0 border border-[#1c1917] bg-[#1c1917] px-5 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-[#fbf9f4] hover:bg-[#292524] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                    className="h-11 shrink-0 border border-[#16211c] bg-[#16211c] px-5 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-[#f5faf6] hover:bg-[#203029] disabled:opacity-60 whitespace-nowrap cursor-pointer"
                   >
                     {currentUserId ? (postingComment ? 'Posting…' : 'Post') : 'Sign in'}
                   </button>
                 </form>
 
                 {comments.length === 0 ? (
-                  <p className="py-6 text-center text-sm italic text-[#57534e]">No reader letters yet. Start the thread.</p>
+                  <p className="py-6 text-center text-sm italic text-[#4d5e55]">No reader letters yet. Start the thread.</p>
                 ) : (
-                  <ul className="divide-y divide-[#cfc7b4]">
+                  <ul className="divide-y divide-[#c2d2c6]">
                     {comments.map((c) => {
                       const canDelete = isAdmin || (currentUserId && c.authorId === currentUserId);
                       return (
                         <li key={c.id} className="py-3.5">
-                          <div className="flex items-center justify-between gap-2 text-xs text-[#57534e]">
+                          <div className="flex items-center justify-between gap-2 text-xs text-[#4d5e55]">
                             <span>
-                              <strong className="font-display font-bold text-[#1c1917]">{c.authorName}</strong>{' '}
+                              <strong className="font-display font-bold text-[#16211c]">{c.authorName}</strong>{' '}
                               <span className="italic">· {formatRelativeTime(c.createdAtMs)}</span>
                             </span>
                             {canDelete ? (
@@ -818,13 +855,13 @@ export function TokenDetailView({
                                 type="button"
                                 onClick={() => onDeleteComment(c.id)}
                                 aria-label="Delete comment"
-                                className="text-[#78716c] hover:text-[#991b1b] cursor-pointer"
+                                className="text-[#53635b] hover:text-[#991b1b] cursor-pointer"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
                             ) : null}
                           </div>
-                          <p className="mt-1.5 text-sm leading-relaxed text-[#1c1917]">{c.text}</p>
+                          <p className="mt-1.5 text-sm leading-relaxed text-[#16211c]">{c.text}</p>
                         </li>
                       );
                     })}
@@ -837,11 +874,11 @@ export function TokenDetailView({
 
         {/* Sticky Newspaper Order Ticket */}
         <aside className="order-1 lg:order-2 lg:sticky lg:top-24 lg:col-span-4 space-y-4">
-          <div className="border-2 border-[#1c1917] bg-[#fbf9f4] p-5">
-            <div className="mb-4 flex items-baseline justify-between gap-2 border-b border-[#1c1917] pb-2">
-              <h2 className="font-display text-xl font-bold text-[#1c1917]">Order Ticket</h2>
+          <div className="border-2 border-[#16211c] bg-[#f5faf6] p-5">
+            <div className="mb-4 flex items-baseline justify-between gap-2 border-b border-[#16211c] pb-2">
+              <h2 className="font-display text-xl font-bold text-[#16211c]">Order Ticket</h2>
               <div className="flex items-center gap-2">
-                <span className="font-mono text-[11px] font-semibold uppercase text-[#14532d]">
+                <span className="font-mono text-[11px] font-semibold uppercase text-[#145a42]">
                   {effectiveFeePct}% fee
                 </span>
                 {isLaunchLab ? (
@@ -850,7 +887,7 @@ export function TokenDetailView({
                     onClick={refreshOnChainState}
                     disabled={poolLoading}
                     aria-label="Refresh on-chain pool"
-                    className="text-[#57534e] hover:text-[#1c1917] cursor-pointer"
+                    className="text-[#4d5e55] hover:text-[#16211c] cursor-pointer"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${poolLoading ? 'animate-spin' : ''}`} />
                   </button>
@@ -859,8 +896,8 @@ export function TokenDetailView({
             </div>
 
             {isLaunchLab ? (
-              <div className="mb-4 border border-[#cfc7b4] bg-[#ece6d8]/60 px-3 py-2 font-mono text-[10px] leading-relaxed text-[#44403c]">
-                <span className="font-semibold text-[#14532d]">
+              <div className="mb-4 border border-[#c2d2c6] bg-[#dfeae2]/60 px-3 py-2 font-mono text-[10px] leading-relaxed text-[#36453e]">
+                <span className="font-semibold text-[#145a42]">
                   {isCpmmLive ? 'LIVE RAYDIUM CPMM (GRADUATED)' : 'LIVE RAYDIUM LAUNCHLAB'}
                 </span>{' '}
                 ·{' '}
@@ -876,18 +913,18 @@ export function TokenDetailView({
 
             {isGraduated && !isCpmmLive ? (
               <div className="space-y-4">
-                <div className="border border-[#1c1917] bg-[#ece6d8] p-4">
-                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#14532d]">
+                <div className="border border-[#16211c] bg-[#dfeae2] p-4">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#145a42]">
                     Graduated · 85 SOL Target Met
                   </p>
-                  <p className="mt-1.5 font-display text-lg font-bold text-[#1c1917]">
+                  <p className="mt-1.5 font-display text-lg font-bold text-[#16211c]">
                     {isLaunchLab
                       ? poolLoading
                         ? 'Checking Raydium CPMM pool…'
                         : 'Migrated to Raydium CPMM'
                       : 'Bonding curve complete'}
                   </p>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#44403c]">
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#36453e]">
                     {isLaunchLab
                       ? 'The bonding curve closed at 85 SOL and moved to Raydium CPMM with LP permanently burned. If migration just finished, refresh in a moment or trade directly on Raydium.'
                       : 'All 793.1M curve tokens sold. In live mode, graduated coins stay tradable via Raydium CPMM with LP permanently burned.'}
@@ -898,16 +935,16 @@ export function TokenDetailView({
                     href={raydiumSwapUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex h-11 w-full items-center justify-center gap-2 border border-[#1c1917] bg-[#1c1917] px-4 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#fbf9f4] hover:bg-[#292524]"
+                    className="flex h-11 w-full items-center justify-center gap-2 border border-[#16211c] bg-[#16211c] px-4 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#f5faf6] hover:bg-[#203029]"
                   >
                     Open on Raydium <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   </a>
                 ) : null}
                 {effectiveHeldAmount > 0 ? (
-                  <div className="flex items-baseline justify-between gap-2 border-t border-[#cfc7b4] pt-3 text-xs">
-                    <span className="min-w-0 text-[#57534e]">Your balance</span>
+                  <div className="flex items-baseline justify-between gap-2 border-t border-[#c2d2c6] pt-3 text-xs">
+                    <span className="min-w-0 text-[#4d5e55]">Your balance</span>
                     <span className="dotted-leader" aria-hidden="true" />
-                    <span className="shrink-0 text-right font-mono font-bold text-[#1c1917] tabular-nums">
+                    <span className="shrink-0 text-right font-mono font-bold text-[#16211c] tabular-nums">
                       {formatTokenAmount(effectiveHeldAmount)} ${token.ticker}
                     </span>
                   </div>
@@ -915,7 +952,7 @@ export function TokenDetailView({
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-2 border border-[#1c1917] divide-x divide-[#1c1917]">
+                <div className="grid grid-cols-2 border border-[#16211c] divide-x divide-[#16211c]">
                   <button
                     type="button"
                     onClick={() => {
@@ -925,8 +962,8 @@ export function TokenDetailView({
                     }}
                     className={`min-h-[42px] font-mono text-xs font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer ${
                       side === 'buy'
-                        ? 'bg-[#14532d] text-[#fbf9f4]'
-                        : 'bg-[#fbf9f4] text-[#44403c] hover:bg-[#ece6d8]'
+                        ? 'bg-[#145a42] text-[#f5faf6]'
+                        : 'bg-[#f5faf6] text-[#36453e] hover:bg-[#dfeae2]'
                     }`}
                   >
                     Buy
@@ -940,8 +977,8 @@ export function TokenDetailView({
                     }}
                     className={`min-h-[42px] font-mono text-xs font-semibold uppercase tracking-[0.08em] transition-colors cursor-pointer ${
                       side === 'sell'
-                        ? 'bg-[#991b1b] text-[#fbf9f4]'
-                        : 'bg-[#fbf9f4] text-[#44403c] hover:bg-[#ece6d8]'
+                        ? 'bg-[#991b1b] text-[#f5faf6]'
+                        : 'bg-[#f5faf6] text-[#36453e] hover:bg-[#dfeae2]'
                     }`}
                   >
                     Sell
@@ -951,10 +988,10 @@ export function TokenDetailView({
                 <form onSubmit={handleTradeSubmit} className="mt-5 space-y-4">
                   <div>
                     <div className="flex items-baseline justify-between text-xs">
-                      <label htmlFor="trade-amount" className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#44403c]">
+                      <label htmlFor="trade-amount" className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#36453e]">
                         {side === 'buy' ? 'Amount (SOL)' : `Amount ($${token.ticker})`}
                       </label>
-                      <span className="font-mono text-[11px] text-[#57534e] tabular-nums">
+                      <span className="font-mono text-[11px] text-[#4d5e55] tabular-nums">
                         {side === 'buy'
                           ? isLaunchLab
                             ? walletAddress && walletBalanceSol !== null
@@ -972,7 +1009,7 @@ export function TokenDetailView({
                       value={amountStr}
                       onChange={(e) => setAmountStr(e.target.value)}
                       placeholder="0"
-                      className="mt-1.5 h-12 w-full border border-[#1c1917] bg-[#f6f1e6] px-3.5 font-mono text-lg font-bold text-[#1c1917] tabular-nums focus:outline-none"
+                      className="mt-1.5 h-12 w-full border border-[#16211c] bg-[#eef5f0] px-3.5 font-mono text-lg font-bold text-[#16211c] tabular-nums focus:outline-none"
                     />
 
                     <div className="mt-2 grid grid-cols-4 gap-1.5">
@@ -982,7 +1019,7 @@ export function TokenDetailView({
                               key={val}
                               type="button"
                               onClick={() => setAmountStr(val)}
-                              className="h-9 border border-[#cfc7b4] bg-[#fbf9f4] font-mono text-xs font-medium text-[#1c1917] hover:border-[#1c1917] hover:bg-[#ece6d8] cursor-pointer"
+                              className="h-9 border border-[#c2d2c6] bg-[#f5faf6] font-mono text-xs font-medium text-[#16211c] hover:border-[#16211c] hover:bg-[#dfeae2] cursor-pointer"
                             >
                               {val}
                             </button>
@@ -994,7 +1031,7 @@ export function TokenDetailView({
                               onClick={() =>
                                 setAmountStr(effectiveHeldAmount > 0 ? String(Math.floor(effectiveHeldAmount * pct)) : '0')
                               }
-                              className="h-9 border border-[#cfc7b4] bg-[#fbf9f4] font-mono text-xs font-medium text-[#1c1917] hover:border-[#1c1917] hover:bg-[#ece6d8] cursor-pointer"
+                              className="h-9 border border-[#c2d2c6] bg-[#f5faf6] font-mono text-xs font-medium text-[#16211c] hover:border-[#16211c] hover:bg-[#dfeae2] cursor-pointer"
                             >
                               {pct === 1 ? 'Max' : `${pct * 100}%`}
                             </button>
@@ -1003,27 +1040,27 @@ export function TokenDetailView({
                   </div>
 
                   {isCpmmLive && cpmmQuote ? (
-                    <div className="space-y-2 border-y border-[#cfc7b4] py-3 text-xs">
+                    <div className="space-y-2 border-y border-[#c2d2c6] py-3 text-xs">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="min-w-0 text-[#57534e]">Raydium CPMM fee ({effectiveFeePct}%)</span>
+                        <span className="min-w-0 text-[#4d5e55]">Raydium CPMM fee ({effectiveFeePct}%)</span>
                         <span className="dotted-leader" aria-hidden="true" />
-                        <span className="shrink-0 text-right font-mono text-[#1c1917] tabular-nums">
+                        <span className="shrink-0 text-right font-mono text-[#16211c] tabular-nums">
                           {formatSol(cpmmQuote.feeSol, 5)} SOL
                         </span>
                       </div>
-                      <div className="flex items-baseline justify-between gap-2 border-t border-[#cfc7b4] pt-2">
-                        <span className="min-w-0 font-semibold text-[#1c1917]">You receive (est.)</span>
+                      <div className="flex items-baseline justify-between gap-2 border-t border-[#c2d2c6] pt-2">
+                        <span className="min-w-0 font-semibold text-[#16211c]">You receive (est.)</span>
                         <span className="dotted-leader" aria-hidden="true" />
-                        <span className="shrink-0 text-right font-mono font-bold text-[#1c1917] tabular-nums">
+                        <span className="shrink-0 text-right font-mono font-bold text-[#16211c] tabular-nums">
                           {side === 'buy'
                             ? `${formatTokenAmount(cpmmQuote.tokenAmount)} $${token.ticker}`
                             : `${formatSol(cpmmQuote.netSolAmount, 4)} SOL`}
                         </span>
                       </div>
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="min-w-0 text-[#57534e]">Price impact / slippage</span>
+                        <span className="min-w-0 text-[#4d5e55]">Price impact / slippage</span>
                         <span className="dotted-leader" aria-hidden="true" />
-                        <span className="shrink-0 text-right font-mono text-[#44403c] tabular-nums">
+                        <span className="shrink-0 text-right font-mono text-[#36453e] tabular-nums">
                           {cpmmQuote.priceImpactPct.toFixed(2)}% / 2.5%
                         </span>
                       </div>
@@ -1031,18 +1068,18 @@ export function TokenDetailView({
                   ) : null}
 
                   {isLaunchLab && !isCpmmLive && llQuote ? (
-                    <div className="space-y-2 border-y border-[#cfc7b4] py-3 text-xs">
+                    <div className="space-y-2 border-y border-[#c2d2c6] py-3 text-xs">
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="min-w-0 text-[#57534e]">Raydium protocol ({effectiveProtocolPct}%)</span>
+                        <span className="min-w-0 text-[#4d5e55]">Raydium protocol ({effectiveProtocolPct}%)</span>
                         <span className="dotted-leader" aria-hidden="true" />
-                        <span className="shrink-0 text-right font-mono text-[#1c1917] tabular-nums">
+                        <span className="shrink-0 text-right font-mono text-[#16211c] tabular-nums">
                           {formatSol(Number(llQuote.protocolFeeLamports) / 1e9, 5)} SOL
                         </span>
                       </div>
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="min-w-0 text-[#57534e]">Platform fee ({effectivePlatformPct}%)</span>
+                        <span className="min-w-0 text-[#4d5e55]">Platform fee ({effectivePlatformPct}%)</span>
                         <span className="dotted-leader" aria-hidden="true" />
-                        <span className="shrink-0 text-right font-mono font-semibold text-[#14532d] tabular-nums">
+                        <span className="shrink-0 text-right font-mono font-semibold text-[#145a42] tabular-nums">
                           {formatSol(Number(llQuote.platformFeeLamports) / 1e9, 5)} SOL
                         </span>
                       </div>
@@ -1053,19 +1090,19 @@ export function TokenDetailView({
                           {formatSol(Number(llQuote.creatorFeeLamports) / 1e9, 5)} SOL
                         </span>
                       </div>
-                      <div className="flex items-baseline justify-between gap-2 border-t border-[#cfc7b4] pt-2">
-                        <span className="min-w-0 font-semibold text-[#1c1917]">You receive (est.)</span>
+                      <div className="flex items-baseline justify-between gap-2 border-t border-[#c2d2c6] pt-2">
+                        <span className="min-w-0 font-semibold text-[#16211c]">You receive (est.)</span>
                         <span className="dotted-leader" aria-hidden="true" />
-                        <span className="shrink-0 text-right font-mono font-bold text-[#1c1917] tabular-nums">
+                        <span className="shrink-0 text-right font-mono font-bold text-[#16211c] tabular-nums">
                           {side === 'buy'
                             ? `${formatTokenAmount(llQuote.tokenAmount)} $${token.ticker}`
                             : `${formatSol(llQuote.netSolAmount, 4)} SOL`}
                         </span>
                       </div>
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="min-w-0 text-[#57534e]">Price impact / slippage</span>
+                        <span className="min-w-0 text-[#4d5e55]">Price impact / slippage</span>
                         <span className="dotted-leader" aria-hidden="true" />
-                        <span className="shrink-0 text-right font-mono text-[#44403c] tabular-nums">
+                        <span className="shrink-0 text-right font-mono text-[#36453e] tabular-nums">
                           {llQuote.priceImpactPct.toFixed(2)}% / 2.5%
                         </span>
                       </div>
@@ -1073,29 +1110,29 @@ export function TokenDetailView({
                   ) : null}
 
                   {!isLaunchLab && sandboxQuote ? (
-                    <div className="space-y-2 border-y border-[#cfc7b4] py-3 text-xs">
+                    <div className="space-y-2 border-y border-[#c2d2c6] py-3 text-xs">
                       {side === 'sell' ? (
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="min-w-0 text-[#57534e]">Gross sell value</span>
+                          <span className="min-w-0 text-[#4d5e55]">Gross sell value</span>
                           <span className="dotted-leader" aria-hidden="true" />
-                          <span className="shrink-0 text-right font-mono text-[#1c1917] tabular-nums">
+                          <span className="shrink-0 text-right font-mono text-[#16211c] tabular-nums">
                             {formatSol(sandboxQuote.grossSolAmount, 4)} SOL
                           </span>
                         </div>
                       ) : null}
                       {side === 'buy' && sandboxQuote.refundSol > 0.0001 ? (
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="min-w-0 font-medium text-[#14532d]">Refunded (past cap)</span>
+                          <span className="min-w-0 font-medium text-[#145a42]">Refunded (past cap)</span>
                           <span className="dotted-leader" aria-hidden="true" />
-                          <span className="shrink-0 text-right font-mono font-semibold text-[#14532d] tabular-nums">
+                          <span className="shrink-0 text-right font-mono font-semibold text-[#145a42] tabular-nums">
                             +{formatSol(sandboxQuote.refundSol, 4)} SOL
                           </span>
                         </div>
                       ) : null}
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="min-w-0 text-[#57534e]">Platform fee ({feeSplit.platformPct}%)</span>
+                        <span className="min-w-0 text-[#4d5e55]">Platform fee ({feeSplit.platformPct}%)</span>
                         <span className="dotted-leader" aria-hidden="true" />
-                        <span className="shrink-0 text-right font-mono font-semibold text-[#14532d] tabular-nums">
+                        <span className="shrink-0 text-right font-mono font-semibold text-[#145a42] tabular-nums">
                           {formatSol(quoteSplit?.platformSol ?? 0, 4)} SOL
                         </span>
                       </div>
@@ -1106,19 +1143,19 @@ export function TokenDetailView({
                           {formatSol(quoteSplit?.creatorSol ?? 0, 4)} SOL
                         </span>
                       </div>
-                      <div className="flex items-baseline justify-between gap-2 border-t border-[#cfc7b4] pt-2">
-                        <span className="min-w-0 font-semibold text-[#1c1917]">You receive</span>
+                      <div className="flex items-baseline justify-between gap-2 border-t border-[#c2d2c6] pt-2">
+                        <span className="min-w-0 font-semibold text-[#16211c]">You receive</span>
                         <span className="dotted-leader" aria-hidden="true" />
-                        <span className="shrink-0 text-right font-mono font-bold text-[#1c1917] tabular-nums">
+                        <span className="shrink-0 text-right font-mono font-bold text-[#16211c] tabular-nums">
                           {side === 'buy'
                             ? `${formatTokenAmount(sandboxQuote.tokenAmount)} $${token.ticker}`
                             : `${formatSol(sandboxQuote.netSolAmount, 4)} SOL`}
                         </span>
                       </div>
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="min-w-0 text-[#57534e]">Price impact</span>
+                        <span className="min-w-0 text-[#4d5e55]">Price impact</span>
                         <span className="dotted-leader" aria-hidden="true" />
-                        <span className="shrink-0 text-right font-mono text-[#44403c] tabular-nums">
+                        <span className="shrink-0 text-right font-mono text-[#36453e] tabular-nums">
                           {sandboxQuote.priceImpactPct.toFixed(2)}%
                         </span>
                       </div>
@@ -1129,7 +1166,7 @@ export function TokenDetailView({
                     <div
                       className={`border px-3 py-2 text-xs font-medium ${
                         tradeMsg.kind === 'ok'
-                          ? 'border-[#14532d] bg-[#e9f0ea] text-[#14532d]'
+                          ? 'border-[#145a42] bg-[#d7eae0] text-[#145a42]'
                           : 'border-[#991b1b] bg-[#f9ecea] text-[#991b1b]'
                       }`}
                     >
@@ -1150,9 +1187,9 @@ export function TokenDetailView({
                   <button
                     type="submit"
                     disabled={trading || (isLaunchLab && poolLoading)}
-                    className={`flex h-12 w-full items-center justify-center border font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#fbf9f4] transition-colors disabled:opacity-60 cursor-pointer ${
+                    className={`flex h-12 w-full items-center justify-center border font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#f5faf6] transition-colors disabled:opacity-60 cursor-pointer ${
                       side === 'buy'
-                        ? 'border-[#14532d] bg-[#14532d] hover:bg-[#166534]'
+                        ? 'border-[#145a42] bg-[#145a42] hover:bg-[#187153]'
                         : 'border-[#991b1b] bg-[#991b1b] hover:bg-[#7f1d1d]'
                     }`}
                   >
@@ -1174,13 +1211,13 @@ export function TokenDetailView({
                       href={raydiumSwapUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex h-10 w-full items-center justify-center gap-1.5 border border-[#1c1917] bg-[#fbf9f4] px-4 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#1c1917] hover:bg-[#ece6d8]"
+                      className="flex h-10 w-full items-center justify-center gap-1.5 border border-[#16211c] bg-[#f5faf6] px-4 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#16211c] hover:bg-[#dfeae2]"
                     >
                       Open on Raydium <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     </a>
                   ) : null}
 
-                  <p className="text-center font-sans text-xs italic leading-relaxed text-[#57534e]">
+                  <p className="text-center font-sans text-xs italic leading-relaxed text-[#4d5e55]">
                     {isCpmmLive
                       ? `Swaps execute directly on Raydium CPMM (${token.network}). Standard Solana gas + pool fee only.`
                       : isLaunchLab
@@ -1193,23 +1230,23 @@ export function TokenDetailView({
           </div>
 
           {isOnChainCreator && onClaimCreatorFees ? (
-            <div className="border border-[#78350f] bg-[#f3ead6] p-4 space-y-2.5">
+            <div className="border border-[#78350f] bg-[#e3ede6] p-4 space-y-2.5">
               <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#78350f]">
                 Creator Fee Vault
               </p>
-              <p className="text-xs leading-relaxed text-[#44403c]">
+              <p className="text-xs leading-relaxed text-[#36453e]">
                 Your connected wallet launched this LaunchLab pool. Withdraw accrued creator rewards directly on-chain.
               </p>
               <button
                 type="button"
                 onClick={handleClaimCreator}
                 disabled={claimingCreator}
-                className="flex h-10 w-full items-center justify-center border border-[#78350f] bg-[#78350f] font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#fbf9f4] hover:bg-[#92400e] disabled:opacity-60 cursor-pointer"
+                className="flex h-10 w-full items-center justify-center border border-[#78350f] bg-[#78350f] font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#f5faf6] hover:bg-[#92400e] disabled:opacity-60 cursor-pointer"
               >
                 {claimingCreator ? 'Claiming…' : 'Claim Creator Fees'}
               </button>
               {creatorClaimMsg ? (
-                <div className={`text-xs ${creatorClaimMsg.kind === 'ok' ? 'text-[#14532d]' : 'text-[#991b1b]'}`}>
+                <div className={`text-xs ${creatorClaimMsg.kind === 'ok' ? 'text-[#145a42]' : 'text-[#991b1b]'}`}>
                   <p>{creatorClaimMsg.text}</p>
                   {creatorClaimMsg.url ? (
                     <a href={creatorClaimMsg.url} target="_blank" rel="noreferrer" className="font-mono underline">

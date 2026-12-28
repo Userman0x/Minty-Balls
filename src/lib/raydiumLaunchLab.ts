@@ -1001,8 +1001,8 @@ export async function registerLaunchLabPlatformConfig(params: {
     u64Buf(0n), // creatorScale
     u64Buf(1_000_000n), // burnScale (100% LP burned on CPMM migration)
     u64Buf(feeRate),
-    borshStrBuf((params.name || 'The Minty Gazette').slice(0, 64)),
-    borshStrBuf((params.web || (typeof window !== 'undefined' ? window.location.origin : 'https://minty.app')).slice(0, 256)),
+    borshStrBuf((params.name || 'minty.news').slice(0, 64)),
+    borshStrBuf((params.web || (typeof window !== 'undefined' ? window.location.origin : 'https://minty.news')).slice(0, 256)),
     borshStrBuf((params.img || '').slice(0, 256)),
     u64Buf(creatorFeeRate),
     u64Buf(0n), // platformVestingScale

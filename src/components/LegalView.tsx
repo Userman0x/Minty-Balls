@@ -27,17 +27,17 @@ export function LegalView({ config, onBack }: LegalViewProps) {
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-[#57534e] hover:text-[#1c1917] cursor-pointer"
+        className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-[#4d5e55] hover:text-[#16211c] cursor-pointer"
       >
         <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
         Back
       </button>
 
-      <header className="mt-5 border-b-2 border-[#1c1917] pb-4">
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#991b1b]">
-          Global Legal Notice · Updated December 2026
+      <header className="oxford-rule-bottom mt-5 pb-4">
+        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7f1d1d]">
+          Public Notice &amp; Errata · December 2026
         </p>
-        <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-[#1c1917] sm:text-4xl">
+        <h1 className="mt-1 font-display text-3xl font-bold tracking-tight text-[#121b17] sm:text-4xl">
           Disclaimer, Terms &amp; Privacy
         </h1>
       </header>
@@ -45,11 +45,11 @@ export function LegalView({ config, onBack }: LegalViewProps) {
       <div className="mt-5 flex items-start gap-3 border-2 border-[#991b1b] bg-[#f9ecea] p-4 text-sm leading-relaxed text-[#7f1d1d]">
         <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#991b1b]" aria-hidden="true" />
         <p>
-          <strong className="text-[#1c1917]">High-Risk Warning:</strong> Never use funds you cannot afford to lose. Digital tokens are unregulated, highly volatile, and may fall to zero with no buyer protection or recovery mechanism. This interface is experimental software only and is not financial, legal, or tax advice.
+          <strong className="text-[#16211c]">High-Risk Warning:</strong> Never use funds you cannot afford to lose. Digital tokens are unregulated, highly volatile, and may fall to zero with no buyer protection or recovery mechanism. This interface is experimental software only and is not financial, legal, or tax advice.
         </p>
       </div>
 
-      <nav aria-label="Legal sections" className="mt-5 grid grid-cols-3 gap-x-2 gap-y-2 border-b border-[#cfc7b4] pb-3 sm:flex sm:flex-wrap sm:items-center sm:gap-5 sm:pb-2.5">
+      <nav aria-label="Legal sections" className="mt-5 grid grid-cols-3 gap-x-2 gap-y-2 border-b border-[#c2d2c6] pb-3 sm:flex sm:flex-wrap sm:items-center sm:gap-5 sm:pb-2.5">
         {SECTION_TABS.map((tab) => (
           <button
             key={tab.id}
@@ -57,8 +57,8 @@ export function LegalView({ config, onBack }: LegalViewProps) {
             onClick={() => setSection(tab.id)}
             className={`border-b-2 pb-1 text-center font-mono text-[11px] font-semibold uppercase tracking-[0.06em] sm:text-left sm:tracking-[0.08em] whitespace-nowrap cursor-pointer ${
               section === tab.id
-                ? 'border-[#1c1917] text-[#1c1917]'
-                : 'border-transparent text-[#57534e] hover:text-[#1c1917]'
+                ? 'border-[#16211c] text-[#16211c]'
+                : 'border-transparent text-[#4d5e55] hover:text-[#16211c]'
             }`}
           >
             {tab.label}
@@ -66,12 +66,12 @@ export function LegalView({ config, onBack }: LegalViewProps) {
         ))}
       </nav>
 
-      <div className="mt-5 space-y-4 text-sm leading-relaxed text-[#292524]">
+      <div className="mt-5 space-y-4 text-sm leading-relaxed text-[#203029]">
         {show('risk') && (
-          <section className="border border-[#cfc7b4] bg-[#fbf9f4] p-5 space-y-2.5">
-            <h2 className="font-display text-xl font-bold text-[#1c1917]">1. Risk Warning &amp; No Advice</h2>
+          <section className="border border-[#c2d2c6] bg-[#f5faf6] p-5 space-y-2.5">
+            <h2 className="font-display text-xl font-bold text-[#16211c]">1. Risk Warning &amp; No Advice</h2>
             <p>
-              <strong>No Advice or Solicitation:</strong> Nothing on The Minty Gazette—including headlines, artwork, tickers, charts, fees, or comments—is financial, investment, legal, or tax advice, or an offer, solicitation, or recommendation to buy, sell, or launch any asset.
+              <strong>No Advice or Solicitation:</strong> Nothing on Minty News—including headlines, artwork, tickers, charts, fees, or comments—is financial, investment, legal, or tax advice, or an offer, solicitation, or recommendation to buy, sell, or launch any asset.
             </p>
             <p>
               <strong>Total Loss &amp; LP Burn Limits:</strong> Tokens can lose 100% of their value instantly. On custom Raydium LaunchLab launches, graduating pools burn 100% of migrated LP tokens permanently so pool liquidity cannot be withdrawn directly. However, burning LP tokens does <strong>not</strong> prevent price crashes, illiquidity, market manipulation, smart-contract exploits, or selling by holders and creators (tokens bought at launch are unvested).
@@ -83,8 +83,8 @@ export function LegalView({ config, onBack }: LegalViewProps) {
         )}
 
         {show('terms') && (
-          <section className="border border-[#cfc7b4] bg-[#fbf9f4] p-5 space-y-2.5">
-            <h2 className="font-display text-xl font-bold text-[#1c1917]">2. Terms of Use &amp; Liability Waiver</h2>
+          <section className="border border-[#c2d2c6] bg-[#f5faf6] p-5 space-y-2.5">
+            <h2 className="font-display text-xl font-bold text-[#16211c]">2. Terms of Use &amp; Liability Waiver</h2>
             <p>
               <strong>Eligibility:</strong> You must be at least 18 years old (or the age of majority where you live), legally permitted to use blockchain software, and acting on your own behalf.
             </p>
@@ -104,8 +104,8 @@ export function LegalView({ config, onBack }: LegalViewProps) {
         )}
 
         {show('regions') && (
-          <section className="border border-[#cfc7b4] bg-[#fbf9f4] p-5 space-y-2.5">
-            <h2 className="font-display text-xl font-bold text-[#1c1917]">3. Restricted Jurisdictions &amp; Sanctions</h2>
+          <section className="border border-[#c2d2c6] bg-[#f5faf6] p-5 space-y-2.5">
+            <h2 className="font-display text-xl font-bold text-[#16211c]">3. Restricted Jurisdictions &amp; Sanctions</h2>
             <p>
               <strong>Not Regulated Financial Services:</strong> This interface is not registered, licensed, authorised, or endorsed by any financial regulator in any jurisdiction worldwide. No deposit insurance, compensation scheme, or ombudsman protection applies.
             </p>
@@ -119,8 +119,8 @@ export function LegalView({ config, onBack }: LegalViewProps) {
         )}
 
         {show('protocol') && (
-          <section className="border border-[#cfc7b4] bg-[#fbf9f4] p-5 space-y-2.5">
-            <h2 className="font-display text-xl font-bold text-[#1c1917]">4. Third-Party Protocols, News &amp; IP</h2>
+          <section className="border border-[#c2d2c6] bg-[#f5faf6] p-5 space-y-2.5">
+            <h2 className="font-display text-xl font-bold text-[#16211c]">4. Third-Party Protocols, News &amp; IP</h2>
             <p>
               <strong>Independent On-Chain Protocols:</strong> Live pools execute directly on <strong>Raydium LaunchLab</strong>, <strong>Metaplex</strong>, and <strong>Solana</strong>—independent third-party software outside our control. We make no guarantees regarding their audits, security, fees, or availability.
             </p>
@@ -134,8 +134,8 @@ export function LegalView({ config, onBack }: LegalViewProps) {
         )}
 
         {show('privacy') && (
-          <section className="border border-[#cfc7b4] bg-[#fbf9f4] p-5 space-y-2.5">
-            <h2 className="font-display text-xl font-bold text-[#1c1917]">5. Privacy Notice</h2>
+          <section className="border border-[#c2d2c6] bg-[#f5faf6] p-5 space-y-2.5">
+            <h2 className="font-display text-xl font-bold text-[#16211c]">5. Privacy Notice</h2>
             <p>
               <strong>Minimal Data:</strong> We store only basic account and ledger data required to operate the app: authentication ID, display name, simulated sandbox balance, optional public wallet address, token listings, trades, and comments. We <strong>never</strong> collect private keys, seed phrases, government IDs, or payment-card details.
             </p>
@@ -145,7 +145,7 @@ export function LegalView({ config, onBack }: LegalViewProps) {
           </section>
         )}
 
-        <p className="border-t-2 border-[#1c1917] pt-3 font-mono text-[11px] leading-relaxed text-[#57534e]">
+        <p className="border-t-2 border-[#16211c] pt-3 font-mono text-[11px] leading-relaxed text-[#4d5e55]">
           By browsing, connecting a wallet, or signing any transaction, you agree to these terms and confirm you are 18+ and legally permitted to participate. If you disagree, exit immediately.
         </p>
       </div>

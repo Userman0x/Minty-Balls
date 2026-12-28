@@ -64,14 +64,16 @@ export function subscribePublicTokens(
   onError: (err: unknown) => void
 ): () => void {
   const path = 'tokens';
-  const q = query(collection(db, path), where('visibility', '==', 'public'), limit(50));
+  const q = query(collection(db, path), where('visibility', '==', 'public'), limit(250));
   return onSnapshot(
     q,
     (snap) => {
-      const items: TokenRecord[] = snap.docs.map((d) => ({
-        ...(d.data() as Omit<TokenRecord, 'id'>),
-        id: d.id,
-      }));
+      const items: TokenRecord[] = snap.docs
+        .map((d) => ({
+          ...(d.data() as Omit<TokenRecord, 'id'>),
+          id: d.id,
+        }))
+        .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
       onUpdate(items);
     },
     (error) => {
@@ -238,7 +240,7 @@ export function subscribeUserHoldings(
   onUpdate: (holdings: HoldingRecord[]) => void,
   onError: (err: unknown) => void
 ): () => void {
-  const q = query(collection(db, 'users', uid, 'holdings'), limit(50));
+  const q = query(collection(db, 'users', uid, 'holdings'), limit(250));
   return onSnapshot(
     q,
     (snap) => {
@@ -340,7 +342,7 @@ export async function launchTokenRecord(input: LaunchTokenInput): Promise<string
   const safeWallet = (input.creatorWallet || 'Sandbox Wallet').trim().slice(0, VALIDATION_LIMITS.WALLET_MAX);
   const safeWebsite = input.websiteUrl.trim().slice(0, VALIDATION_LIMITS.LINK_MAX);
   const safeTwitter = input.twitterUrl.trim().slice(0, VALIDATION_LIMITS.LINK_MAX);
-  const safeMint = (input.mintAddress || `SBX${safeTicker}${nowMs.toString(36).toUpperCase()}`).slice(0, VALIDATION_LIMITS.WALLET_MAX);
+  const safeMint = input.mintAddress.trim().slice(0, VALIDATION_LIMITS.WALLET_MAX);
   const safeSig = input.txSignature.trim().slice(0, VALIDATION_LIMITS.SIGNATURE_MAX);
 
   try {
@@ -811,6 +813,30 @@ export async function removeComment(tokenId: string, commentId: string): Promise
       commentCount: increment(-1),
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function clearAllTokens(): Promise<number> {
+  const path = 'tokens';
+  let deletedTotal = 0;
+  try {
+    // Bounded chunks keep each batch well below Firestore's 500-write limit
+    for (let round = 0; round < 20; round++) {
+      const snap = await getDocs(
+        query(collection(db, 'tokens'), where('visibility', '==', 'public'), limit(100))
+      );
+      if (snap.empty) break;
+      const batch = writeBatch(db);
+      for (const d of snap.docs) {
+        batch.delete(d.ref);
+      }
+      await batch.commit();
+      deletedTotal += snap.size;
+      if (snap.size < 100) break;
+    }
+    return deletedTotal;
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

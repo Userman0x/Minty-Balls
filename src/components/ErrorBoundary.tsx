@@ -23,19 +23,19 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#f6f1e6] px-4">
-          <div className="w-full max-w-md border-2 border-[#1c1917] bg-[#fbf9f4] p-6 text-center">
-            <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#991b1b]">Pressroom Errata</p>
-            <h1 className="mt-2 font-display text-2xl font-bold text-[#1c1917]">Something tripped up</h1>
-            <p className="mt-2 text-sm text-[#44403c]">
-              Try reloading the page. Your saved tokens and balances are safe.
+        <div className="flex min-h-screen items-center justify-center bg-[#d2e0d6] px-4">
+          <div className="w-full max-w-md border-2 border-[#121b17] bg-[#f5faf6] p-6 text-center shadow-[0_14px_38px_rgba(28,22,14,0.16)]">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#7f1d1d]">Pressroom Errata</p>
+            <h1 className="mt-2 font-display text-2xl font-bold text-[#121b17]">Something tripped up</h1>
+            <p className="mt-2 text-sm italic text-[#36453e]">
+              Try reloading the sheet. Your saved issues and balances remain safe.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-5 border border-[#1c1917] bg-[#1c1917] px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#fbf9f4] hover:bg-[#292524] cursor-pointer"
+              className="letterpress-btn mt-5 border border-[#121b17] bg-[#121b17] px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-[0.1em] text-[#f5faf6] hover:bg-[#203029] cursor-pointer"
             >
-              Reload The Minty
+              Reload The Gazette
             </button>
           </div>
         </div>

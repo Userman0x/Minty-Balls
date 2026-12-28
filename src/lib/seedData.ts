@@ -107,7 +107,7 @@ function makeStarterToken(params: {
     description: params.description,
     imageUrl: params.imageUrl,
     network: params.network,
-    mintAddress: params.network === 'devnet' ? `Dev${params.ticker}9pK7mQ2nX4vR8sT1wY6zL3aB5cD` : `SBX${params.ticker}11111111111111111111111111`,
+    mintAddress: '',
     txSignature: '',
     mintAuthorityRevoked: true,
     creatorId: params.creatorId,

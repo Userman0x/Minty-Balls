@@ -12,10 +12,14 @@ const PORT = Number(process.env.PORT) || 3000;
 const app = express();
 app.use(express.json({ limit: '1mb' }));
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
+function getAiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+}
 
 const PALETTES: Array<{ primary: string; secondary: string; ink: string }> = [
   { primary: '#0F766E', secondary: '#CCFBF1', ink: '#FFFFFF' },
@@ -150,24 +154,180 @@ interface FeedCacheEntry {
 }
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const KEYWORD_CACHE_TTL_MS = 5 * 60 * 1000;
 const feedCache = new Map<string, FeedCacheEntry>();
+const keywordCache = new Map<string, FeedCacheEntry>();
 const recentCanonicalUrls: string[] = [];
 const recentTokenSets: string[][] = [];
 let lastSourceTitle = '';
 
+const TOPIC_SEARCH_TERMS: Record<string, string> = {
+  World: '(world OR global OR international)',
+  Tech: '(technology OR software OR tech OR AI)',
+  Finance: '(finance OR market OR economy OR stocks)',
+  Crypto: '(crypto OR bitcoin OR solana OR blockchain)',
+  Science: '(science OR research OR space OR discovery)',
+  Sports: '(sports OR football OR basketball OR soccer)',
+  Culture: '(culture OR film OR music OR art)',
+  Environment: '(climate OR environment OR nature OR energy)',
+  Weird: '(weird OR bizarre OR unusual OR quirky)',
+};
+
+function buildKeywordRegex(kw: string): RegExp {
+  const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const startsWord = /^[a-z0-9]/i.test(kw);
+  const endsWord = /[a-z0-9]$/i.test(kw);
+  const prefix = startsWord ? '\\b' : '(?:^|\\s)';
+  const suffix = endsWord ? "(?:'s|s)?\\b" : '(?:$|\\s|[.,!?;:])';
+  return new RegExp(`${prefix}${escaped}${suffix}`, 'i');
+}
+
+function getLeadSummary(description: string, maxChars = 260): string {
+  const cleaned = (description || '').replace(/\s+/g, ' ').trim();
+  if (cleaned.length <= maxChars) return cleaned;
+  const slice = cleaned.slice(0, maxChars);
+  const lastBoundary = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf(' '));
+  return lastBoundary > 120 ? slice.slice(0, lastBoundary) : slice;
+}
+
+async function fetchGoogleNewsKeywordQuery(
+  query: string,
+  categoryLabel: string,
+  keywordRegexes: RegExp[]
+): Promise<HeadlineItem[]> {
+  const cacheKey = `${categoryLabel}::${query.toLowerCase()}`;
+  const cached = keywordCache.get(cacheKey);
+  if (cached && Date.now() - cached.fetchedAt < KEYWORD_CACHE_TTL_MS && cached.items.length > 0) {
+    return cached.items;
+  }
+
+  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-US&gl=US&ceid=US:en`;
+  try {
+    const resp = await fetch(url, {
+      headers: { 'User-Agent': 'MintyNewsBot/1.0 (+https://minty.news)' },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!resp.ok) return [];
+    const xml = await resp.text();
+    const blocks = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
+    const items: HeadlineItem[] = [];
+
+    for (const block of blocks.slice(0, 25)) {
+      const rawTitle = extractTag(block, 'title');
+      const sourceMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/i);
+      const sourceTitle = sourceMatch ? decodeEntities(sourceMatch[1]) : 'Google News';
+      const sourceUrlMatch = block.match(/<source[^>]*url=["']([^"']+)["']/i);
+      const sourceHomeUrl = sourceUrlMatch ? decodeUrlEntities(sourceUrlMatch[1]) : '';
+      const rawLink = extractTag(block, 'link');
+      // Google News redirect links often exceed the 160-char URL cap; fall back to the publisher URL so links never truncate
+      const link =
+        rawLink && /^https?:\/\//i.test(rawLink) && rawLink.length <= 160
+          ? rawLink
+          : sourceHomeUrl && /^https?:\/\//i.test(sourceHomeUrl) && sourceHomeUrl.length <= 160
+            ? sourceHomeUrl
+            : '';
+      if (!rawTitle || !link) continue;
+
+      let title = rawTitle;
+      const suffix = ` - ${sourceTitle}`;
+      if (sourceTitle && title.endsWith(suffix)) {
+        title = title.slice(0, -suffix.length).trim();
+      }
+      if (!title || BLOCKED_HEADLINE_WORDS.test(title)) continue;
+      if (!keywordRegexes.some((re) => re.test(title))) continue;
+
+      items.push({
+        title,
+        description: '',
+        link,
+        canonicalUrl: canonicalizeUrl(rawLink || link),
+        imageUrl: '',
+        tokens: tokenizeHeadline(title),
+        sourceTitle,
+        category: categoryLabel,
+      });
+    }
+
+    const deduped = deduplicateItems(items);
+    if (deduped.length > 0) {
+      keywordCache.set(cacheKey, { fetchedAt: Date.now(), items: deduped });
+    }
+    return deduped;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchKeywordWireHeadlines(
+  keywords: string[],
+  includedGenres: string[],
+  keywordRegexes: RegExp[]
+): Promise<HeadlineItem[]> {
+  const kwClause = keywords.length === 1 ? keywords[0] : `(${keywords.join(' OR ')})`;
+  const categoryLabel = includedGenres.length === 1 ? includedGenres[0] : 'Wire';
+
+  if (includedGenres.length > 0 && includedGenres.length <= 2) {
+    const topicHint = includedGenres
+      .map((g) => TOPIC_SEARCH_TERMS[g])
+      .filter(Boolean)
+      .join(' OR ');
+    if (topicHint) {
+      const scoped = await fetchGoogleNewsKeywordQuery(
+        `${kwClause} (${topicHint})`,
+        categoryLabel,
+        keywordRegexes
+      );
+      if (scoped.length > 0) return scoped;
+    }
+  }
+
+  return fetchGoogleNewsKeywordQuery(kwClause, categoryLabel, keywordRegexes);
+}
+
 const BLOCKED_HEADLINE_WORDS =
   /\b(kill(ed|s|ing)?|dead|death|deaths|die(d|s)?|missile|missiles|bomb(s|ed|ing)?|airstrike|strike(s)?|war|attack(s|ed)?|shooting|shot|stab(bed|bing)?|murder|hostage|terror|earthquake|tsunami|hurricane|flood(s|ed|ing)?|wildfire|crash(ed|es)?|fatal|victim|victims|casualties|genocide|massacre|tragedy)\b/i;
 
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  nbsp: ' ',
+  amp: '&',
+  quot: '"',
+  apos: "'",
+  lt: '<',
+  gt: '>',
+  lsquo: '\u2018',
+  rsquo: '\u2019',
+  ldquo: '\u201C',
+  rdquo: '\u201D',
+  ndash: '\u2013',
+  mdash: '\u2014',
+  hellip: '\u2026',
+};
+
+function decodeHtmlEntities(raw: string): string {
+  // Run up to 2 passes to catch double-encoded feeds (e.g. &amp;#x2019;)
+  let text = raw;
+  for (let i = 0; i < 2; i++) {
+    const next = text
+      .replace(/&#x([0-9a-fA-F]+);/g, (m, hex) => {
+        const code = parseInt(hex, 16);
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+      })
+      .replace(/&#(\d+);/g, (m, dec) => {
+        const code = parseInt(dec, 10);
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+      })
+      .replace(/&([a-zA-Z]+);/g, (m, name) => NAMED_HTML_ENTITIES[name.toLowerCase()] ?? m);
+    if (next === text) break;
+    text = next;
+  }
+  return text;
+}
+
 function decodeEntities(raw: string): string {
-  return raw
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n)))
+  const withoutCdata = raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  const decoded = decodeHtmlEntities(withoutCdata.replace(/<\/?[a-zA-Z][^>]*>/g, ' '));
+  return decoded
+    .replace(/<\/?[a-zA-Z][^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -345,7 +505,7 @@ async function fetchOgImageFromArticle(articleUrl: string): Promise<string> {
   try {
     const resp = await fetch(articleUrl, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; MintyNewsBot/1.0)',
+        'User-Agent': 'Mozilla/5.0 (compatible; MintyNewsBot/1.0; +https://minty.news)',
         Accept: 'text/html,application/xhtml+xml',
       },
       redirect: 'follow',
@@ -382,7 +542,7 @@ async function verifyNewsImageUrl(imageUrl: string): Promise<string> {
   try {
     let resp = await fetch(imageUrl, {
       method: 'HEAD',
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MintyNewsBot/1.0)' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MintyNewsBot/1.0; +https://minty.news)' },
       redirect: 'follow',
       signal: AbortSignal.timeout(3000),
     });
@@ -390,7 +550,7 @@ async function verifyNewsImageUrl(imageUrl: string): Promise<string> {
       resp = await fetch(imageUrl, {
         method: 'GET',
         headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; MintyNewsBot/1.0)',
+          'User-Agent': 'Mozilla/5.0 (compatible; MintyNewsBot/1.0; +https://minty.news)',
           Range: 'bytes=0-0',
         },
         redirect: 'follow',
@@ -498,7 +658,7 @@ async function getHeadlinesForCategory(category: string): Promise<HeadlineItem[]
   const results = await Promise.allSettled(
     sources.map(async (src) => {
       const resp = await fetch(src.url, {
-        headers: { 'User-Agent': 'MintyNewsBot/1.0 (+https://minty.local)' },
+        headers: { 'User-Agent': 'MintyNewsBot/1.0 (+https://minty.news)' },
         signal: AbortSignal.timeout(7000),
       });
       if (!resp.ok) throw new Error(`RSS ${resp.status}`);
@@ -579,24 +739,174 @@ function extractFirstJsonObject(text: string): Record<string, unknown> | null {
   }
 }
 
-async function generateCoinCopy(
+const TOPIC_SYMBOLS: Record<string, string> = {
+  World: '🌍',
+  Tech: '💻',
+  Finance: '📈',
+  Crypto: '🪙',
+  Science: '🔬',
+  Sports: '🏆',
+  Culture: '🎭',
+  Environment: '🌿',
+  Weird: '🦑',
+};
+
+const COPY_FILLER_WORDS = new Set([
+  ...STOP_WORDS,
+  'report', 'reports', 'reported', 'breaking', 'live', 'watch', 'video', 'update',
+  'updates', 'latest', 'today', 'yesterday', 'tomorrow', 'week', 'month', 'year',
+  'years', 'first', 'most', 'more', 'less', 'also', 'here', 'there', 'being',
+  'make', 'makes', 'made', 'take', 'takes', 'amid', 'back', 'down', 'says', 'tell',
+  'tells', 'find', 'finds', 'found', 'show', 'shows', 'need', 'needs', 'like',
+  'very', 'some', 'many', 'much', 'still', 'just', 'next', 'last',
+]);
+
+function pickSymbolForHeadline(headline: HeadlineItem): string {
+  const text = `${headline.title} ${headline.description}`.toLowerCase();
+  if (/\b(mars|moon|nasa|rocket|orbit|space|asteroid|comet|galaxy)\b/.test(text)) return '🚀';
+  if (/\b(cat|cats|kitten|feline)\b/.test(text)) return '🐱';
+  if (/\b(dog|dogs|puppy|shiba|hound|wolf)\b/.test(text)) return '🐶';
+  if (/\b(frog|toad)\b/.test(text)) return '🐸';
+  if (/\b(ai|robot|robots|chip|chips|gpu|quantum)\b/.test(text)) return '🤖';
+  if (/\b(gold|bank|banks|fed|rate|rates|treasury|dollar)\b/.test(text)) return '🏛️';
+  if (/\b(bitcoin|btc|ethereum|eth|solana|sol|token|coin)\b/.test(text)) return '⚡';
+  if (/\b(ocean|sea|whale|shark|fish|squid|coral|river)\b/.test(text)) return '🌊';
+  if (/\b(climate|forest|tree|trees|solar|wind|energy|planet)\b/.test(text)) return '🌿';
+  if (/\b(film|movie|music|album|book|art|museum|theater|theatre)\b/.test(text)) return '🎭';
+  if (/\b(goal|match|cup|olympic|tennis|football|soccer|basketball|race)\b/.test(text)) return '🏆';
+  return TOPIC_SYMBOLS[headline.category] || '🗞️';
+}
+
+function toTitleCase(word: string): string {
+  if (!word) return '';
+  if (word.length <= 4 && /^[A-Z0-9]+$/.test(word)) return word;
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+const PARODY_OPENERS = [
+  'Sources confirm this accomplishes remarkably little:',
+  'In a bold victory for wishful thinking,',
+  'A committee has been convened to stare solemnly at news that',
+  'Experts advise pretending you saw this coming as',
+  'Against every sensible expectation,',
+];
+
+function buildCoinFromHeadline(
   headline: HeadlineItem,
-  excludeTickers: string[]
+  excludeTickers: string[],
+  parody = false
+): { name: string; ticker: string; description: string; symbol: string } {
+  const excluded = new Set(excludeTickers.map((t) => cleanTicker(t)));
+
+  // Strip trailing publisher tags like " - BBC News" or " | Reuters"
+  const coreTitle = headline.title
+    .replace(/\s+[-–—|]\s+[^-–—|]{2,36}$/g, '')
+    .replace(/["'“”‘’]/g, '')
+    .trim();
+
+  const words = coreTitle
+    .replace(/[^a-zA-Z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .map((w) => w.replace(/^-+|-+$/g, ''))
+    .filter((w) => w.length >= 2 && !COPY_FILLER_WORDS.has(w.toLowerCase()));
+
+  const chosenWords = (words.length >= 2 ? words : coreTitle.split(/\s+/).filter((w) => w.length >= 2))
+    .slice(0, 3)
+    .map(toTitleCase);
+
+  const rawName = chosenWords.join(' ').trim() || headline.category || 'Breaking Issue';
+  const name = cleanName(rawName);
+
+  // Build candidate uppercase tickers avoiding collisions
+  const joinedAlpha = chosenWords
+    .map((w) => w.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+    .filter(Boolean);
+  const candidates: string[] = [];
+  if (joinedAlpha.length >= 3) {
+    candidates.push(joinedAlpha.map((w) => w[0]).join('').slice(0, 10));
+  }
+  if (joinedAlpha.length >= 1) {
+    const wholeWord = joinedAlpha.find((w) => w.length >= 3 && w.length <= 10);
+    if (wholeWord) candidates.push(wholeWord);
+  }
+  if (joinedAlpha.length >= 2) {
+    candidates.push(`${joinedAlpha[0].slice(0, 10)}`);
+    candidates.push(`${joinedAlpha[1].slice(0, 10)}`);
+    candidates.push(joinedAlpha.join('').slice(0, 10));
+  }
+  candidates.push(`${headline.category.toUpperCase().slice(0, 4)}${Math.floor(10 + Math.random() * 89)}`);
+
+  let ticker = '';
+  for (const cand of candidates) {
+    const cleaned = cleanTicker(cand).slice(0, 10);
+    if (cleaned.length >= 2 && !excluded.has(cleaned)) {
+      ticker = cleaned;
+      break;
+    }
+  }
+  if (!ticker) {
+    ticker = cleanTicker(`${(joinedAlpha[0] || 'NEWS').slice(0, 6)}${Math.floor(10 + Math.random() * 89)}`).slice(0, 10);
+  }
+
+  // Prefer the first clean sentence of the RSS summary, otherwise the headline itself
+  const rawSummary = (headline.description || '').replace(/\s+/g, ' ').trim();
+  const firstSentence = rawSummary.split(/(?<=[.!?])\s+/)[0] || '';
+  const rawBasePitch =
+    firstSentence.length >= 28 && firstSentence.length <= 165
+      ? firstSentence
+      : rawSummary.length >= 28
+        ? rawSummary
+        : `${coreTitle} (${headline.sourceTitle}).`;
+
+  const basePitch = parody
+    ? `${PARODY_OPENERS[Math.floor(Math.random() * PARODY_OPENERS.length)]} ${coreTitle.charAt(0).toLowerCase()}${coreTitle.slice(1)}.`
+    : rawBasePitch;
+
+  const description =
+    basePitch.length <= 168
+      ? basePitch
+      : `${basePitch.slice(0, 165).replace(/\s+\S*$/, '').trim()}…`;
+
+  return {
+    name,
+    ticker,
+    description,
+    symbol: pickSymbolForHeadline(headline),
+  };
+}
+
+async function generateCoinCopy(
+  ai: GoogleGenAI,
+  headline: HeadlineItem,
+  excludeTickers: string[],
+  parody = false
 ): Promise<{ name: string; ticker: string; description: string; symbol: string }> {
   const systemInstruction = [
-    'You are a witty, playful meme-coin namer for a lighthearted Solana launchpad.',
-    'Given a real breaking news headline, invent a catchy, memorable, family-friendly meme coin inspired by it.',
-    'Avoid graphic violence or hate speech; keep the tone clever, fun, and concise.',
+    parody
+      ? 'You are a deadpan satirical columnist writing parody editions for a classic broadsheet newspaper (think The Onion meets Private Eye).'
+      : 'You are a sharp, dry copy editor for a classic broadsheet newspaper.',
+    parody
+      ? 'Given a real breaking news headline, invent a cheeky, absurdly overstated or mock-serious parody name, ticker, and satirical one-sentence subhead clearly spoofing the story.'
+      : 'Given a real breaking news headline, invent a clever, memorable name, ticker, and one-sentence deck/subhead inspired by the story.',
+    parody
+      ? 'Keep the satire sharp, funny, and unmistakably parody—never cruel. Don’t be afraid of profanity or swearing when it makes the joke hit harder.'
+      : 'Write like an understated, witty newspaper caption—never like crypto hype. Don’t be afraid of profanity or swearing when it fits the headline or makes the line funnier.',
+    'NEVER mention Solana, crypto, blockchain, tokens, gains, moon, pump, bags, hodl, wagmi, degen, or investing slogans.',
+    'Keep real people, artist, brand, and place names accurate to the headline.',
+    'For "ticker" (2-10 uppercase letters/numbers): pick EITHER a clever/funny acronym from the initials of the coin name (for example, "Australian Super Sandwich" -> "ASS") OR a complete, recognizable word from the coin name or core subject (for example, "REGRET", "SONY", "REVOLT"). Never use random truncated word fragments that make no sense on their own (never "NOST" for "nostalgia").',
     'Respond ONLY with valid JSON matching the schema.',
   ].join(' ');
 
   const prompt = [
+    `Mode: ${parody ? 'PARODY / SATIRE EDITION' : 'Classic broadsheet edition'}`,
     `Category: ${headline.category}`,
     `Source: ${headline.sourceTitle}`,
     `Headline: ${headline.title}`,
     headline.description ? `Summary: ${headline.description.slice(0, 260)}` : '',
     excludeTickers.length > 0 ? `Avoid these tickers: ${excludeTickers.join(', ')}.` : '',
-    'Keep "name" between 2 and 30 characters, "ticker" strictly 2-8 uppercase letters/numbers, "symbol" a single fitting emoji, and "description" a punchy 1-sentence coin pitch under 170 characters.',
+    parody
+      ? 'Make "name" (2-30 chars) a witty satirical spoof title, "ticker" strictly 2-10 uppercase letters/numbers (clever/funny acronym of the name initials or a clear whole word—never a random fragment), "symbol" one fitting emoji, and "description" a sharp deadpan satirical 1-sentence spoof line under 160 chars with no exclamation marks and no mention of Solana or crypto.'
+      : 'Keep "name" between 2 and 30 characters, "ticker" strictly 2-10 uppercase letters/numbers (either a crisp/funny acronym of the name initials or a clear full word matching the name/story—never a random chopped-up fragment), "symbol" a single fitting emoji, and "description" a crisp, dry 1-sentence newspaper-style note under 160 characters with no exclamation marks and no mention of Solana or crypto.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -612,9 +922,9 @@ async function generateCoinCopy(
       schema: {
         type: 'object' as const,
         properties: {
-          name: { type: 'string' as const, description: 'Catchy meme coin name, 2 to 30 chars' },
-          ticker: { type: 'string' as const, description: 'Uppercase ticker symbol, 2 to 8 alphanumeric chars' },
-          description: { type: 'string' as const, description: 'Short playful 1-sentence coin pitch under 170 chars' },
+          name: { type: 'string' as const, description: 'Short witty title inspired by the story, 2 to 30 chars' },
+          ticker: { type: 'string' as const, description: '2 to 10 uppercase alphanumeric chars: either a clever acronym of the coin name initials or a full recognizable word tied to the name/story, never a cryptic truncated fragment' },
+          description: { type: 'string' as const, description: 'Dry, understated 1-sentence newspaper-style line under 160 chars; no crypto slang, no Solana, no exclamation marks' },
           symbol: { type: 'string' as const, description: 'One single emoji representing the story' },
         },
         required: ['name', 'ticker', 'description', 'symbol'],
@@ -632,7 +942,7 @@ async function generateCoinCopy(
       return {
         name: cleanName(String(parsed.name || '')),
         ticker: cleanTicker(String(parsed.ticker || '')),
-        description: String(parsed.description || '').trim().slice(0, 180),
+        description: decodeHtmlEntities(String(parsed.description || '')).trim().slice(0, 180),
         symbol: String(parsed.symbol || '🌍').trim().slice(0, 4) || '🌍',
       };
     } catch (err) {
@@ -660,14 +970,42 @@ app.get('/api/news-genres', (_req, res) => {
 });
 
 app.post('/api/news-coin', async (req, res) => {
-  if (!process.env.GEMINI_API_KEY) {
-    res.status(500).json({ error: 'GEMINI_API_KEY is not configured in Settings > Secrets.' });
+  const ai = getAiClient();
+
+  const parody = Boolean(req.body?.parody);
+  const rawCategories: unknown[] = Array.isArray(req.body?.categories)
+    ? req.body.categories
+    : typeof req.body?.category === 'string' && req.body.category !== 'All'
+      ? [req.body.category]
+      : [];
+  const includedGenres: string[] = Array.from(
+    new Set(
+      rawCategories
+        .map((c: unknown) => resolveRequestedGenre(c))
+        .filter((c: string): c is string => Boolean(c))
+    )
+  );
+  const rawExcluded: unknown[] = Array.isArray(req.body?.excludeCategories) ? req.body.excludeCategories : [];
+  const excludedGenres = new Set<string>(
+    rawExcluded
+      .map((c: unknown) => resolveRequestedGenre(c))
+      .filter((c: string): c is string => Boolean(c))
+  );
+
+  const allowedCategories: string[] = (includedGenres.length > 0 ? includedGenres : NEWS_TOPICS).filter(
+    (g: string) => !excludedGenres.has(g)
+  );
+  if (allowedCategories.length === 0) {
+    res.status(400).json({ error: 'Every news beat is blocked. Allow at least one beat and try again.' });
     return;
   }
 
-  // Respect an allowed user-selected genre, or pick randomly across all beats
-  const explicitGenre = resolveRequestedGenre(req.body?.category);
-  const requestedCategory = explicitGenre || NEWS_TOPICS[Math.floor(Math.random() * NEWS_TOPICS.length)];
+  const rawKeyword: string = typeof req.body?.keyword === 'string' ? req.body.keyword.trim().slice(0, 80) : '';
+  const keywords: string[] = rawKeyword
+    .split(',')
+    .map((k: string) => k.trim().toLowerCase())
+    .filter((k: string) => k.length >= 2)
+    .slice(0, 6);
 
   const excludeTickers = Array.isArray(req.body?.excludeTickers)
     ? req.body.excludeTickers.filter((t: unknown): t is string => typeof t === 'string').slice(0, 50)
@@ -682,13 +1020,28 @@ app.post('/api/news-coin', async (req, res) => {
       : []
   );
 
+  // When a keyword is provided or multiple beats are explicitly selected, scan all allowed beats in parallel
+  const fetchAllAllowed = keywords.length > 0 || includedGenres.length > 1;
+  const targets = fetchAllAllowed
+    ? allowedCategories
+    : [allowedCategories[Math.floor(Math.random() * allowedCategories.length)]];
+
   let headlines: HeadlineItem[] = [];
   let fallbackUsed = false;
   try {
-    headlines = await getHeadlinesForCategory(requestedCategory);
-    if (headlines.length === 0 && requestedCategory !== 'World') {
-      headlines = await getHeadlinesForCategory('World');
-      fallbackUsed = headlines.length > 0;
+    const settled = await Promise.allSettled(targets.map((cat) => getHeadlinesForCategory(cat)));
+    const combined: HeadlineItem[] = [];
+    for (const r of settled) {
+      if (r.status === 'fulfilled') combined.push(...r.value);
+    }
+    headlines = deduplicateItems(combined);
+
+    if (headlines.length === 0 && !fetchAllAllowed && allowedCategories.length > 1) {
+      const otherCat = allowedCategories.find((c) => c !== targets[0]);
+      if (otherCat) {
+        headlines = await getHeadlinesForCategory(otherCat);
+        fallbackUsed = headlines.length > 0;
+      }
     }
   } catch (feedErr) {
     console.error('RSS feed fetch error:', feedErr);
@@ -699,11 +1052,48 @@ app.post('/api/news-coin', async (req, res) => {
     return;
   }
 
+  if (keywords.length > 0) {
+    const keywordRegexes = keywords.map(buildKeywordRegex);
+
+    // Tier 1: exact whole-word headline match in curated beats
+    const titleMatches = headlines.filter((item) =>
+      keywordRegexes.some((re) => re.test(item.title))
+    );
+
+    let matched = titleMatches;
+
+    // Tier 2: whole-word match in the short lead summary (first ~260 chars only, avoiding buried body mentions)
+    if (matched.length === 0) {
+      matched = headlines.filter((item) =>
+        keywordRegexes.some((re) => re.test(getLeadSummary(item.description, 260)))
+      );
+    }
+
+    // Tier 3: live Google News RSS keyword wire search when curated feeds lack a matching story right now
+    if (matched.length === 0) {
+      const wireMatches = await fetchKeywordWireHeadlines(keywords, includedGenres, keywordRegexes);
+      if (wireMatches.length > 0) {
+        matched = wireMatches;
+        fallbackUsed = true;
+      }
+    }
+
+    if (matched.length === 0) {
+      res.status(404).json({
+        error: `No live news matched "${rawKeyword}" right now. Try a slightly broader word or different beats.`,
+      });
+      return;
+    }
+    headlines = matched;
+  }
+
   const chosen = pickFreshHeadline(headlines, excludeCanonicalUrls);
 
   try {
     const [coin, candidateImage] = await Promise.all([
-      generateCoinCopy(chosen, excludeTickers),
+      ai
+        ? generateCoinCopy(ai, chosen, excludeTickers, parody)
+        : Promise.resolve(buildCoinFromHeadline(chosen, excludeTickers, parody)),
       (async () => {
         const rssOrOg = chosen.imageUrl || (await fetchOgImageFromArticle(chosen.link));
         if (!rssOrOg) return '';
@@ -717,7 +1107,9 @@ app.post('/api/news-coin', async (req, res) => {
       headline: chosen.title.slice(0, 140),
       description: coin.description,
       category: chosen.category,
+      parody,
       fallbackUsed,
+      copySource: ai ? 'ai' : 'rss',
       sourceUrl: chosen.link.slice(0, 160),
       sourceTitle: chosen.sourceTitle.slice(0, 80),
       imageUrl: candidateImage,
@@ -748,7 +1140,7 @@ app.get('/api/token-meta/:ticker.json', (req, res) => {
   const rawDesc =
     typeof req.query.d === 'string' && req.query.d.trim()
       ? req.query.d.trim().slice(0, 200)
-      : `Blind world-news token launched on The Minty Gazette via Raydium LaunchLab.`;
+      : `Blind world-news token launched on minty.news via Raydium LaunchLab.`;
   const rawExt = typeof req.query.u === 'string' ? req.query.u.trim().slice(0, 200) : '';
   const externalUrl = /^https?:\/\//i.test(rawExt) ? rawExt : '';
   const rawImg = typeof req.query.i === 'string' ? req.query.i.trim().slice(0, 240) : '';
@@ -763,6 +1155,104 @@ app.get('/api/token-meta/:ticker.json', (req, res) => {
     external_url: externalUrl,
     attributes: [{ trait_type: 'Protocol', value: 'Raydium LaunchLab' }],
   });
+});
+
+interface SolPriceCache {
+  usd: number;
+  change24hPct: number | null;
+  source: string;
+  updatedAtMs: number;
+}
+
+const SOL_PRICE_CACHE_TTL_MS = 60 * 1000;
+let solPriceCache: SolPriceCache | null = null;
+
+async function fetchLiveSolPrice(): Promise<SolPriceCache | null> {
+  if (solPriceCache && Date.now() - solPriceCache.updatedAtMs < SOL_PRICE_CACHE_TTL_MS) {
+    return solPriceCache;
+  }
+
+  // Primary: CoinGecko (includes 24h change)
+  try {
+    const resp = await fetch(
+      'https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true',
+      { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4000) }
+    );
+    if (resp.ok) {
+      const data = await resp.json();
+      const usd = Number(data?.solana?.usd);
+      if (Number.isFinite(usd) && usd > 0) {
+        const rawChange = Number(data?.solana?.usd_24h_change);
+        solPriceCache = {
+          usd,
+          change24hPct: Number.isFinite(rawChange) ? rawChange : null,
+          source: 'coingecko',
+          updatedAtMs: Date.now(),
+        };
+        return solPriceCache;
+      }
+    }
+  } catch {
+    // Fall through to secondary feed
+  }
+
+  // Secondary: Coinbase spot
+  try {
+    const resp = await fetch('https://api.coinbase.com/v2/prices/SOL-USD/spot', {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      const usd = Number(data?.data?.amount);
+      if (Number.isFinite(usd) && usd > 0) {
+        solPriceCache = {
+          usd,
+          change24hPct: solPriceCache?.change24hPct ?? null,
+          source: 'coinbase',
+          updatedAtMs: Date.now(),
+        };
+        return solPriceCache;
+      }
+    }
+  } catch {
+    // Fall through to tertiary feed
+  }
+
+  // Tertiary: Kraken ticker
+  try {
+    const resp = await fetch('https://api.kraken.com/0/public/Ticker?pair=SOLUSD', {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      const usd = Number(data?.result?.SOLUSD?.c?.[0]);
+      if (Number.isFinite(usd) && usd > 0) {
+        solPriceCache = {
+          usd,
+          change24hPct: solPriceCache?.change24hPct ?? null,
+          source: 'kraken',
+          updatedAtMs: Date.now(),
+        };
+        return solPriceCache;
+      }
+    }
+  } catch {
+    // Return stale cache if available
+  }
+
+  return solPriceCache;
+}
+
+app.get('/api/sol-price', async (_req, res) => {
+  const latest = await fetchLiveSolPrice();
+  if (!latest) {
+    res.status(503).json({ error: 'SOL price temporarily unavailable.' });
+    return;
+  }
+  res.setHeader('Cache-Control', 'public, max-age=30');
+  res.json(latest);
 });
 
 async function startServer() {
