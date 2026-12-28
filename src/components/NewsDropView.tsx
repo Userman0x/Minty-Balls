@@ -1,4 +1,4 @@
-import { ArrowRight, ExternalLink, RefreshCw, Rocket, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Check, Copy, ExternalLink, RefreshCw, Rocket, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import {
   CURVE_TOKEN_SUPPLY,
@@ -12,8 +12,15 @@ import {
   VIRTUAL_SOL_INIT,
   VIRTUAL_TOKEN_INIT,
 } from '../lib/bondingCurve';
+import { getRaydiumSwapUrl } from '../lib/raydiumCpmm';
 import { RAYDIUM_PROTOCOL_FEE_PERCENT } from '../lib/raydiumLaunchLab';
-import { getExplorerAddressUrl, getExplorerTxUrl, isValidSolanaAddress, shortenAddress } from '../lib/solana';
+import {
+  getSolscanAccountUrl,
+  getSolscanTokenUrl,
+  getSolscanTxUrl,
+  isValidSolanaAddress,
+  shortenAddress,
+} from '../lib/solana';
 import { decodeHtmlEntities } from '../lib/textUtils';
 import { NEWS_GENRES, type LaunchNetwork, type LaunchpadConfig, type NewsGenre, type TokenProtocol, VALIDATION_LIMITS } from '../types';
 import { TokenImage } from './TokenImage';
@@ -88,6 +95,13 @@ export function NewsDropView({
   const [extraBuyStr, setExtraBuyStr] = useState('0');
   const [acceptedFinal, setAcceptedFinal] = useState(false);
   const [error, setError] = useState('');
+  const [copiedMint, setCopiedMint] = useState(false);
+
+  const handleCopyMint = (mintAddress: string) => {
+    navigator.clipboard?.writeText(mintAddress);
+    setCopiedMint(true);
+    window.setTimeout(() => setCopiedMint(false), 1800);
+  };
 
   const allowedCount = (includedGenres.length > 0 ? includedGenres : NEWS_GENRES).filter(
     (g) => !excludedGenres.includes(g)
@@ -361,7 +375,7 @@ export function NewsDropView({
                   setError('');
                 }}
                 placeholder="e.g. bitcoin, AI, mars, pizza"
-                className="mt-1.5 h-10 w-full border border-[#b8cabd] bg-[#f5faf6] px-3 font-mono text-xs text-[#121b17] placeholder:text-[#53635b]/60 focus:border-[#16211c] focus:outline-none disabled:opacity-50"
+                className="mt-1.5 h-10 w-full border border-[#b8cabd] bg-[#f5faf6] px-3 font-mono text-base text-[#121b17] placeholder:text-[#53635b]/60 focus:border-[#16211c] focus:outline-none disabled:opacity-50 sm:text-xs"
               />
             </div>
           </div>
@@ -449,7 +463,7 @@ export function NewsDropView({
                     setError('');
                   }}
                   placeholder="0"
-                  className="h-10 w-full border border-[#16211c] bg-[#f5faf6] px-3 font-mono text-sm font-bold text-[#16211c] tabular-nums disabled:opacity-60 focus:outline-none sm:w-36"
+                  className="h-10 w-full border border-[#16211c] bg-[#f5faf6] px-3 font-mono text-base font-bold text-[#16211c] tabular-nums disabled:opacity-60 focus:outline-none sm:w-36 sm:text-sm"
                 />
                 <div className="grid flex-1 grid-cols-5 gap-1.5">
                   {['0', '0.1', '0.25', '0.5', '1'].map((val) => {
@@ -697,32 +711,49 @@ export function NewsDropView({
 
               {(lastResult.network === 'devnet' || lastResult.network === 'mainnet-beta') && lastResult.mintAddress ? (
                 <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-[#c2d2c6] pt-3 font-mono text-xs">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyMint(lastResult.mintAddress)}
+                    title="Copy mint address"
+                    className="inline-flex items-center gap-1 text-[#4d5e55] underline decoration-[#b8cabd] underline-offset-4 hover:text-[#16211c] hover:decoration-[#16211c] cursor-pointer"
+                  >
+                    {copiedMint ? <Check className="h-3 w-3 text-[#145a42]" /> : <Copy className="h-3 w-3" />}
+                    {copiedMint ? 'Copied CA' : shortenAddress(lastResult.mintAddress, 6)}
+                  </button>
                   <a
-                    href={getExplorerAddressUrl(lastResult.mintAddress, lastResult.network)}
+                    href={getSolscanTokenUrl(lastResult.mintAddress, lastResult.network)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[#16211c] hover:underline"
+                    className="inline-flex items-center gap-1 font-medium text-[#145a42] hover:underline"
                   >
-                    Mint {shortenAddress(lastResult.mintAddress, 6)} <ExternalLink className="h-3 w-3" />
+                    Solscan <ExternalLink className="h-3 w-3" />
+                  </a>
+                  <a
+                    href={getRaydiumSwapUrl(lastResult.mintAddress)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-[#145a42] hover:underline"
+                  >
+                    Raydium <ExternalLink className="h-3 w-3" />
                   </a>
                   {lastResult.poolId ? (
                     <a
-                      href={getExplorerAddressUrl(lastResult.poolId, lastResult.network)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[#145a42] hover:underline"
-                    >
-                      Pool {shortenAddress(lastResult.poolId, 5)} <ExternalLink className="h-3 w-3" />
-                    </a>
-                  ) : null}
-                  {lastResult.txSignature ? (
-                    <a
-                      href={getExplorerTxUrl(lastResult.txSignature, lastResult.network)}
+                      href={getSolscanAccountUrl(lastResult.poolId, lastResult.network)}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 text-[#4d5e55] hover:text-[#16211c] hover:underline"
                     >
-                      View tx <ExternalLink className="h-3 w-3" />
+                      Pool <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ) : null}
+                  {lastResult.txSignature ? (
+                    <a
+                      href={getSolscanTxUrl(lastResult.txSignature, lastResult.network)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[#4d5e55] hover:text-[#16211c] hover:underline"
+                    >
+                      Launch tx <ExternalLink className="h-3 w-3" />
                     </a>
                   ) : null}
                 </div>

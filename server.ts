@@ -371,12 +371,7 @@ function tokenizeHeadline(text: string): string[] {
 }
 
 function decodeUrlEntities(raw: string): string {
-  return (raw || '')
-    .trim()
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .trim();
+  return decodeHtmlEntities((raw || '').trim()).trim();
 }
 
 function isPublicHttpUrl(rawUrl: string): boolean {
@@ -753,12 +748,56 @@ const TOPIC_SYMBOLS: Record<string, string> = {
 
 const COPY_FILLER_WORDS = new Set([
   ...STOP_WORDS,
-  'report', 'reports', 'reported', 'breaking', 'live', 'watch', 'video', 'update',
-  'updates', 'latest', 'today', 'yesterday', 'tomorrow', 'week', 'month', 'year',
-  'years', 'first', 'most', 'more', 'less', 'also', 'here', 'there', 'being',
-  'make', 'makes', 'made', 'take', 'takes', 'amid', 'back', 'down', 'says', 'tell',
-  'tells', 'find', 'finds', 'found', 'show', 'shows', 'need', 'needs', 'like',
-  'very', 'some', 'many', 'much', 'still', 'just', 'next', 'last',
+  // Broadcast / newsroom filler
+  'report', 'reports', 'reported', 'breaking', 'live', 'watch', 'video', 'videos',
+  'update', 'updates', 'latest', 'today', 'yesterday', 'tomorrow', 'week', 'month',
+  'year', 'years', 'first', 'most', 'more', 'less', 'also', 'here', 'heres', 'there',
+  'being', 'amid', 'back', 'down', 'says', 'tell', 'tells', 'find', 'finds', 'found',
+  'show', 'shows', 'need', 'needs', 'needed', 'like', 'very', 'some', 'many', 'much',
+  'still', 'just', 'next', 'last', 'every', 'ever', 'never', 'always', 'only', 'even',
+  // Listicle / clickbait filler
+  'fact', 'facts', 'reason', 'reasons', 'thing', 'things', 'way', 'ways', 'tip', 'tips',
+  'trick', 'tricks', 'secret', 'secrets', 'sign', 'signs', 'myth', 'myths', 'truth',
+  'truths', 'lesson', 'lessons', 'rule', 'rules', 'question', 'questions', 'guide',
+  'explained', 'shock', 'shocked', 'shocking', 'unhinged', 'bizarre', 'crazy', 'wild',
+  'hilarious', 'amazing', 'incredible', 'unbelievable', 'insane', 'mind', 'blowing',
+  'best', 'worst', 'top', 'must', 'everything', 'nothing', 'something', 'anything',
+  'anyone', 'everyone', 'nobody', 'somebody', 'really', 'actually', 'literally',
+  'absolutely', 'completely', 'totally', 'definitely', 'probably',
+  'weird', 'strange', 'simple', 'easy', 'ultimate', 'complete', 'know', 'knows',
+  'want', 'wants', 'wanted', 'make', 'makes', 'made', 'take', 'takes', 'taken',
+  'talk', 'talks', 'talking', 'talked', 'use', 'uses', 'used', 'using', 'come',
+  'comes', 'coming', 'came', 'goes', 'going', 'gone', 'get', 'gets', 'getting', 'got',
+  'look', 'looks', 'looking', 'seem', 'seems', 'seen', 'see', 'sees', 'give', 'gives',
+  'given', 'keep', 'keeps', 'put', 'puts', 'putting', 'try', 'tries', 'trying', 'turn', 'turns',
+  'turned', 'call', 'calls', 'called', 'help', 'helps', 'believe', 'should', 'could',
+  'would', 'do', 'does', 'did', 'done', 'doing', 'gave', 'buy', 'buys', 'buying',
+  'celebrate', 'celebrates', 'wacky', 'away',
+  // Question / pronoun / preposition filler
+  'where', 'which', 'while', 'whom', 'whose', 'you', 'your', 'yours', 'me', 'my',
+  'mine', 'we', 'us', 'our', 'ours', 'they', 'them', 'theirs', 'he', 'him', 'his',
+  'she', 'her', 'hers', 'it', 'its', 'then', 'than', 'around', 'between', 'before',
+  'during', 'without', 'against', 'across', 'among', 'under', 'toward', 'towards',
+  'within', 'since', 'until', 'through', 'off', 'again', 'once', 'twice', 'both',
+  'each', 'other', 'others', 'another', 'such', 'same', 'own', 'so', 'too',
+  'because', 'though', 'although', 'unless', 'whether', 'nearly', 'almost',
+  'already', 'maybe',
+]);
+
+// Words that are fine in a coin title (e.g. "Great Tits") but weak as standalone tickers (e.g. "$GREAT")
+const TICKER_GENERIC_WORDS = new Set([
+  'great', 'good', 'bad', 'big', 'small', 'large', 'huge', 'tiny', 'long', 'short',
+  'high', 'low', 'fast', 'slow', 'real', 'true', 'fake', 'full', 'open', 'free',
+  'hard', 'soft', 'old', 'young', 'early', 'late', 'part', 'parts', 'time', 'times',
+  'world', 'life', 'work', 'works', 'home', 'back', 'side', 'left', 'right', 'main',
+  'deep', 'dark', 'hot', 'cold', 'dead', 'live', 'news', 'story', 'stories', 'read',
+  'word', 'words', 'name', 'names', 'place', 'point', 'case', 'cases', 'area', 'days',
+  'week', 'month', 'years', 'hour', 'hours', 'line', 'lines', 'list', 'plan', 'plans',
+  'kind', 'sort', 'type', 'form', 'rate', 'rates', 'level', 'move', 'moves', 'says',
+  'makes', 'turns', 'hits', 'gets', 'takes', 'finds', 'shows', 'gives', 'keeps',
+  'wins', 'loses', 'falls', 'rises', 'jumps', 'drops', 'starts', 'stops', 'ends',
+  'leads', 'faces', 'heads', 'looks', 'feels', 'needs', 'wants', 'likes', 'loves',
+  'hates', 'knows', 'means', 'seems', 'goes', 'comes', 'plays', 'runs',
 ]);
 
 function pickSymbolForHeadline(headline: HeadlineItem): string {
@@ -779,8 +818,12 @@ function pickSymbolForHeadline(headline: HeadlineItem): string {
 
 function toTitleCase(word: string): string {
   if (!word) return '';
-  if (word.length <= 4 && /^[A-Z0-9]+$/.test(word)) return word;
+  if (word.length <= 5 && /^[A-Z0-9]+$/.test(word)) return word;
   return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+function isNumericToken(word: string): boolean {
+  return /^\d+(st|nd|rd|th|s|k|m|b)?$/i.test(word);
 }
 
 const PARODY_OPENERS = [
@@ -790,6 +833,24 @@ const PARODY_OPENERS = [
   'Experts advise pretending you saw this coming as',
   'Against every sensible expectation,',
 ];
+
+function extractHeadlineSubject(coreTitle: string): string {
+  // Handle listicle headlines like "12 Unhinged Facts About Great Tits That Will Shock You"
+  let subject = coreTitle;
+  const aboutMatch = subject.match(
+    /\b(?:facts?|reasons?|things?|ways?|tips?|tricks?|secrets?|signs?|myths?|truths?|lies?|lessons?|rules?|questions?|stories?|photos?|pictures?|images?|videos?|mistakes?|habits?|trends?|surprises?|details?)\s+about\s+(.+)/i
+  );
+  if (aboutMatch?.[1]) {
+    subject = aboutMatch[1].trim();
+  }
+  // Trim trailing clickbait clauses
+  const trimmed = subject
+    .replace(/\s+(?:that|which)\s+(?:will|would|could|might|can|are|is)\b.*$/i, '')
+    .replace(/\s+(?:and\s+)?here(?:'s|s|\s+is)\s+(?:why|what|how)\b.*$/i, '')
+    .replace(/\s+you\s+(?:need|should|won'?t|never|didn'?t|don'?t)\b.*$/i, '')
+    .trim();
+  return trimmed.length >= 4 ? trimmed : subject;
+}
 
 function buildCoinFromHeadline(
   headline: HeadlineItem,
@@ -804,37 +865,69 @@ function buildCoinFromHeadline(
     .replace(/["'“”‘’]/g, '')
     .trim();
 
-  const words = coreTitle
-    .replace(/[^a-zA-Z0-9\s-]/g, ' ')
-    .split(/\s+/)
-    .map((w) => w.replace(/^-+|-+$/g, ''))
-    .filter((w) => w.length >= 2 && !COPY_FILLER_WORDS.has(w.toLowerCase()));
+  const subjectPhrase = extractHeadlineSubject(coreTitle);
 
-  const chosenWords = (words.length >= 2 ? words : coreTitle.split(/\s+/).filter((w) => w.length >= 2))
+  const tokenize = (text: string) =>
+    text
+      .replace(/[^a-zA-Z0-9\s-]/g, ' ')
+      .split(/\s+/)
+      .map((w) => w.replace(/^-+|-+$/g, ''))
+      .filter((w) => w.length >= 2 && !isNumericToken(w) && !COPY_FILLER_WORDS.has(w.toLowerCase()));
+
+  const subjectWords = tokenize(subjectPhrase);
+  const fullWords = tokenize(coreTitle);
+  const contentWords = subjectWords.length >= 1 ? subjectWords : fullWords;
+
+  const fallbackWords = coreTitle
+    .replace(/[^a-zA-Z\s-]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w.toLowerCase()));
+
+  const chosenWords = (contentWords.length >= 1 ? contentWords : fallbackWords)
     .slice(0, 3)
     .map(toTitleCase);
 
   const rawName = chosenWords.join(' ').trim() || headline.category || 'Breaking Issue';
   const name = cleanName(rawName);
 
-  // Build candidate uppercase tickers avoiding collisions
-  const joinedAlpha = chosenWords
-    .map((w) => w.toUpperCase().replace(/[^A-Z0-9]/g, ''))
-    .filter(Boolean);
+  // Build candidate whole-word uppercase tickers — never random initialisms or leading digits
+  const toAlphaUpper = (w: string) => w.toUpperCase().replace(/[^A-Z]/g, '');
+  const chosenAlpha = chosenWords.map(toAlphaUpper).filter((w) => w.length >= 3);
+  const allAlpha = [...new Set([...chosenAlpha, ...fullWords.map(toAlphaUpper).filter((w) => w.length >= 3)])];
+
+  // Preserve real short uppercase acronyms explicitly present in the headline (e.g. NASA, FBI, BTC, AI)
+  const headlineAcronyms = coreTitle
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => /^[A-Z]{2,6}$/.test(w) && !STOP_WORDS.has(w.toLowerCase()) && !COPY_FILLER_WORDS.has(w.toLowerCase()));
+
+  const strongSubjectWords = chosenAlpha.filter(
+    (w) => w.length >= 3 && w.length <= 10 && !TICKER_GENERIC_WORDS.has(w.toLowerCase())
+  );
+  const strongAllWords = allAlpha.filter(
+    (w) => w.length >= 3 && w.length <= 10 && !TICKER_GENERIC_WORDS.has(w.toLowerCase())
+  );
+
   const candidates: string[] = [];
-  if (joinedAlpha.length >= 3) {
-    candidates.push(joinedAlpha.map((w) => w[0]).join('').slice(0, 10));
+  // 1. Prefer clear, recognizable whole words from the core subject
+  for (const w of strongSubjectWords) candidates.push(w);
+  // 2. Real uppercase acronyms from the headline (e.g. NASA, SEC, GPU, AI)
+  for (const ac of headlineAcronyms) candidates.push(ac);
+  // 3. Other strong whole words from the full headline
+  for (const w of strongAllWords) candidates.push(w);
+  // 4. Short combined pair of subject words (e.g. GREATTITS)
+  if (chosenAlpha.length >= 2) {
+    const pair = `${chosenAlpha[0]}${chosenAlpha[1]}`;
+    if (pair.length >= 4 && pair.length <= 10) candidates.push(pair);
   }
-  if (joinedAlpha.length >= 1) {
-    const wholeWord = joinedAlpha.find((w) => w.length >= 3 && w.length <= 10);
-    if (wholeWord) candidates.push(wholeWord);
+  // 5. Any remaining clean alphabetic whole word from the headline (3-10 chars)
+  for (const w of allAlpha) {
+    if (w.length >= 3 && w.length <= 10) candidates.push(w);
   }
-  if (joinedAlpha.length >= 2) {
-    candidates.push(`${joinedAlpha[0].slice(0, 10)}`);
-    candidates.push(`${joinedAlpha[1].slice(0, 10)}`);
-    candidates.push(joinedAlpha.join('').slice(0, 10));
-  }
-  candidates.push(`${headline.category.toUpperCase().slice(0, 4)}${Math.floor(10 + Math.random() * 89)}`);
+  // 6. Clean category word fallback before ever appending digits
+  const categoryWord = headline.category.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 10);
+  if (categoryWord.length >= 3) candidates.push(categoryWord);
+  candidates.push(`${(categoryWord || 'NEWS').slice(0, 6)}${Math.floor(10 + Math.random() * 89)}`);
 
   let ticker = '';
   for (const cand of candidates) {
@@ -845,7 +938,7 @@ function buildCoinFromHeadline(
     }
   }
   if (!ticker) {
-    ticker = cleanTicker(`${(joinedAlpha[0] || 'NEWS').slice(0, 6)}${Math.floor(10 + Math.random() * 89)}`).slice(0, 10);
+    ticker = cleanTicker(`${(categoryWord || 'NEWS').slice(0, 6)}${Math.floor(10 + Math.random() * 89)}`).slice(0, 10);
   }
 
   // Prefer the first clean sentence of the RSS summary, otherwise the headline itself
@@ -893,7 +986,7 @@ async function generateCoinCopy(
       : 'Write like an understated, witty newspaper caption—never like crypto hype. Don’t be afraid of profanity or swearing when it fits the headline or makes the line funnier.',
     'NEVER mention Solana, crypto, blockchain, tokens, gains, moon, pump, bags, hodl, wagmi, degen, or investing slogans.',
     'Keep real people, artist, brand, and place names accurate to the headline.',
-    'For "ticker" (2-10 uppercase letters/numbers): pick EITHER a clever/funny acronym from the initials of the coin name (for example, "Australian Super Sandwich" -> "ASS") OR a complete, recognizable word from the coin name or core subject (for example, "REGRET", "SONY", "REVOLT"). Never use random truncated word fragments that make no sense on their own (never "NOST" for "nostalgia").',
+    'For "ticker" (2-10 uppercase letters): pick EITHER a complete, recognizable word from the coin name or core subject (for example, "TITS", "BITCOIN", "REGRET", "SONY", "REVOLT") OR a genuinely clever/funny acronym from the initials of the coin name (for example, "Australian Super Sandwich" -> "ASS"). Never mix digits from listicle numbers (like "12") into an acronym (never "1UF") and never use random truncated word fragments that make no sense on their own (never "NOST" for "nostalgia").',
     'Respond ONLY with valid JSON matching the schema.',
   ].join(' ');
 
@@ -905,8 +998,8 @@ async function generateCoinCopy(
     headline.description ? `Summary: ${headline.description.slice(0, 260)}` : '',
     excludeTickers.length > 0 ? `Avoid these tickers: ${excludeTickers.join(', ')}.` : '',
     parody
-      ? 'Make "name" (2-30 chars) a witty satirical spoof title, "ticker" strictly 2-10 uppercase letters/numbers (clever/funny acronym of the name initials or a clear whole word—never a random fragment), "symbol" one fitting emoji, and "description" a sharp deadpan satirical 1-sentence spoof line under 160 chars with no exclamation marks and no mention of Solana or crypto.'
-      : 'Keep "name" between 2 and 30 characters, "ticker" strictly 2-10 uppercase letters/numbers (either a crisp/funny acronym of the name initials or a clear full word matching the name/story—never a random chopped-up fragment), "symbol" a single fitting emoji, and "description" a crisp, dry 1-sentence newspaper-style note under 160 characters with no exclamation marks and no mention of Solana or crypto.',
+      ? 'Make "name" (2-30 chars) a witty satirical spoof title, "ticker" strictly 2-10 uppercase letters (a clear whole word tied to the subject or a genuinely clever/funny acronym of the name initials—never a random fragment and never listicle digits like 1UF), "symbol" one fitting emoji, and "description" a sharp deadpan satirical 1-sentence spoof line under 160 chars with no exclamation marks and no mention of Solana or crypto.'
+      : 'Keep "name" between 2 and 30 characters, "ticker" strictly 2-10 uppercase letters (a clear full word matching the name/story or a genuinely crisp acronym of the name initials—never a random chopped-up fragment and never listicle digits like 1UF), "symbol" a single fitting emoji, and "description" a crisp, dry 1-sentence newspaper-style note under 160 characters with no exclamation marks and no mention of Solana or crypto.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -923,7 +1016,7 @@ async function generateCoinCopy(
         type: 'object' as const,
         properties: {
           name: { type: 'string' as const, description: 'Short witty title inspired by the story, 2 to 30 chars' },
-          ticker: { type: 'string' as const, description: '2 to 10 uppercase alphanumeric chars: either a clever acronym of the coin name initials or a full recognizable word tied to the name/story, never a cryptic truncated fragment' },
+          ticker: { type: 'string' as const, description: '2 to 10 uppercase letters: a clear recognizable word tied to the subject/name or a genuinely clever acronym of the coin name initials; never a cryptic fragment or digits from listicle numbers' },
           description: { type: 'string' as const, description: 'Dry, understated 1-sentence newspaper-style line under 160 chars; no crypto slang, no Solana, no exclamation marks' },
           symbol: { type: 'string' as const, description: 'One single emoji representing the story' },
         },

@@ -82,7 +82,12 @@ import type {
 
 function MintyApp() {
   const [activeView, setActiveView] = useState<AppView>('board');
-  const [turnDir, setTurnDir] = useState<'forward' | 'back'>('forward');
+  const [pageFx, setPageFx] = useState<{
+    kind: 'none' | 'open-to-mint' | 'open-to-ledger' | 'close-from-mint' | 'close-from-ledger';
+    id: number;
+    targetView?: AppView;
+  }>({ kind: 'none', id: 0 });
+  const pageFxTimerRef = useRef<number | undefined>(undefined);
   const [selectedTokenId, setSelectedTokenId] = useState<string>('');
   const [walletModalOpen, setWalletModalOpen] = useState(false);
 
@@ -119,6 +124,53 @@ function MintyApp() {
   const [toast, setToast] = useState<string>('');
   const [solPriceUsd, setSolPriceUsd] = useState<number | null>(null);
   const [solChange24h, setSolChange24h] = useState<number | null>(null);
+  const [isTyping, setIsTyping] = useState(false);
+
+  // Hide the fixed mobile bottom nav and bring focused text fields clearly into view above the keyboard
+  useEffect(() => {
+    const isTextField = (el: EventTarget | null): el is HTMLElement => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT') {
+        const type = ((el as HTMLInputElement).type || 'text').toLowerCase();
+        return !['checkbox', 'radio', 'range', 'button', 'submit', 'file'].includes(type);
+      }
+      return false;
+    };
+
+    let blurTimer: number | undefined;
+    let scrollTimer: number | undefined;
+
+    const onFocusIn = (e: FocusEvent) => {
+      if (!isTextField(e.target)) return;
+      if (blurTimer) window.clearTimeout(blurTimer);
+      setIsTyping(true);
+      const target = e.target;
+      if (window.innerWidth < 768) {
+        if (scrollTimer) window.clearTimeout(scrollTimer);
+        scrollTimer = window.setTimeout(() => {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 180);
+      }
+    };
+
+    const onFocusOut = () => {
+      if (blurTimer) window.clearTimeout(blurTimer);
+      blurTimer = window.setTimeout(() => {
+        setIsTyping(isTextField(document.activeElement));
+      }, 80);
+    };
+
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      if (blurTimer) window.clearTimeout(blurTimer);
+      if (scrollTimer) window.clearTimeout(scrollTimer);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+  }, []);
 
   // Live SOL/USD price used as the "price of the paper" and USD valuation formatter
   useEffect(() => {
@@ -860,179 +912,411 @@ function MintyApp() {
     setConfig({ ...merged, updatedBy: uid });
   };
 
-  const navigate = (view: AppView) => {
-    const order: Record<AppView, number> = {
-      board: 0,
-      news: 1,
-      token: 2,
-      portfolio: 3,
-      fees: 4,
-      legal: 5,
+  const isOpenSpread = activeView === 'news' || activeView === 'portfolio';
+
+  const spreadSide: 'cover' | 'left' | 'right' =
+    activeView === 'news'
+      ? 'left'
+      : activeView === 'portfolio' || activeView === 'fees'
+        ? 'right'
+        : 'cover';
+
+  useEffect(() => {
+    return () => {
+      if (pageFxTimerRef.current) window.clearTimeout(pageFxTimerRef.current);
     };
-    setTurnDir(order[view] < order[activeView] ? 'back' : 'forward');
+  }, []);
+
+  const finishPageFx = useCallback((fxId: number, targetView?: AppView) => {
+    if (pageFxTimerRef.current) {
+      window.clearTimeout(pageFxTimerRef.current);
+      pageFxTimerRef.current = undefined;
+    }
+    setPageFx((curr) => {
+      if (curr.id !== fxId) return curr;
+      return { kind: 'none', id: curr.id };
+    });
+    if (targetView) {
+      setActiveView(targetView);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
+  const navigate = (view: AppView) => {
+    if (view === activeView && pageFx.kind === 'none') return;
+
+    const wasSpread = activeView === 'news' || activeView === 'portfolio';
+    const nextIsSpread = view === 'news' || view === 'portfolio';
+
+    if (pageFxTimerRef.current) {
+      window.clearTimeout(pageFxTimerRef.current);
+      pageFxTimerRef.current = undefined;
+    }
+
+    if (view === 'board' && activeView !== 'board') {
+      // Fold Mint Desk (with [front] printed on its back) back right over Ledger!
+      const nextId = pageFx.id + 1;
+      const closeKind = activeView === 'news' ? 'close-from-mint' : 'close-from-ledger';
+      setPageFx({ kind: closeKind, id: nextId, targetView: 'board' });
+      pageFxTimerRef.current = window.setTimeout(() => {
+        finishPageFx(nextId, 'board');
+      }, 1080);
+      return;
+    }
+
+    if (activeView === 'board' && (view === 'news' || view === 'portfolio')) {
+      // Unfold the newspaper: [front] flips left revealing Ledger on right & Mint Desk on left,
+      // and smoothly slides right into Mint Desk (or settles on Ledger)!
+      const nextId = pageFx.id + 1;
+      const openKind = view === 'news' ? 'open-to-mint' : 'open-to-ledger';
+      setActiveView(view);
+      setPageFx({ kind: openKind, id: nextId });
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      pageFxTimerRef.current = window.setTimeout(() => {
+        finishPageFx(nextId);
+      }, 1120);
+      return;
+    }
+
+    // Sliding smoothly across the open two-page spread (Mint Desk <-> Ledger) or switching inner views
+    if (!(wasSpread && nextIsSpread)) {
+      setPageFx((curr) => (curr.kind === 'none' ? curr : { kind: 'none', id: curr.id }));
+    }
     setActiveView(view);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (window.scrollY > 120) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   };
 
-  const pageTurnKey = activeView === 'token' ? `token-${selectedTokenId}` : activeView;
+  const pageTurnKey = isOpenSpread
+    ? 'open-spread'
+    : activeView === 'token'
+      ? `token-${selectedTokenId}`
+      : activeView;
+
+  const isCoverFlipping = pageFx.kind !== 'none';
+  const isOpening = pageFx.kind === 'open-to-mint' || pageFx.kind === 'open-to-ledger';
+  const trackFxClass =
+    pageFx.kind === 'open-to-mint'
+      ? 'book-fold-track--open-mint'
+      : pageFx.kind === 'open-to-ledger'
+        ? 'book-fold-track--open-ledger'
+        : pageFx.kind === 'close-from-mint'
+          ? 'book-fold-track--close-mint'
+          : 'book-fold-track--close-ledger';
 
   return (
-    <div className="min-h-screen px-0 lg:px-6 xl:px-10">
-      <div className="broadsheet-sheet mx-auto flex min-h-screen max-w-[1320px] flex-col text-[#121b17] lg:min-h-[calc(100vh-2.75rem)]">
-        <Header
-          activeView={activeView}
-          onNavigate={navigate}
-          walletAddress={walletAddress}
-          userDisplayName={user?.displayName || ''}
-          onOpenWallet={() => setWalletModalOpen(true)}
-        />
+    <div className="min-h-screen overflow-x-clip px-1.5 pt-1.5 sm:px-4 sm:py-4 lg:px-8 lg:py-0 xl:px-12">
+      <div
+        data-spread-side={spreadSide}
+        data-spread-active={isOpenSpread ? 'true' : 'false'}
+        data-cover-flipping={isCoverFlipping ? 'true' : 'false'}
+        className="broadsheet-sheet relative mx-auto flex min-h-[calc(100vh-0.375rem)] max-w-[1320px] flex-col text-[#121b17] sm:min-h-[calc(100vh-2rem)] lg:min-h-[calc(100vh-2.75rem)]"
+      >
+        {/* True 3D book-fold opening/closing spread:
+            [ front ] is printed on the back of Mint Desk (left page), lying folded over Ledger (right page). */}
+        {isCoverFlipping && (
+          <div key={`book-${pageFx.id}`} className="book-fold-stage" aria-hidden="true">
+            <div className="book-fold-viewport">
+              <div
+                className={`book-fold-track ${trackFxClass}`}
+                onAnimationEnd={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  finishPageFx(pageFx.id, pageFx.targetView);
+                }}
+              >
+                {/* LEFT LEAF: Mint Desk on the inside, real Front Page on the outside back */}
+                <div
+                  className={`book-fold-page book-fold-left ${
+                    isOpening ? 'book-fold-left--open' : 'book-fold-left--close'
+                  }`}
+                >
+                  {/* Inside face (visible when open): real MINT DESK */}
+                  <div className="book-fold-face book-fold-face--mint">
+                    <Header
+                      activeView="news"
+                      onNavigate={() => {}}
+                      walletAddress={walletAddress}
+                      userDisplayName={user?.displayName || ''}
+                      onOpenWallet={() => {}}
+                    />
+                    <NewsDropView
+                      config={config}
+                      walletAddress={walletAddress}
+                      walletBalanceSol={walletBalanceSol}
+                      isSignedIn={Boolean(uid)}
+                      sandboxSolBalance={sandboxSolBalance}
+                      deploying={false}
+                      deployStep=""
+                      lastResult={null}
+                      onSendAndDeploy={async () => {}}
+                      onOpenToken={() => {}}
+                      onOpenWallet={() => {}}
+                      onResetResult={() => {}}
+                    />
+                    <div className="book-face-shade book-face-shade--mint" />
+                  </div>
 
-        <main className="page-turn-stage flex-1 overflow-x-clip">
-          <div
-            key={pageTurnKey}
-            className={turnDir === 'back' ? 'page-turn-back' : 'page-turn-forward'}
-          >
-            {activeView === 'board' && (
-              <BoardView
-            tokens={tokens}
-            config={config}
-            solPriceUsd={solPriceUsd}
-            solChange24h={solChange24h}
-            loading={tokensLoading}
-            error={tokensError}
-            onSelectToken={(id) => {
-              setSelectedTokenId(id);
-              navigate('token');
-            }}
-            onGoLaunch={() => navigate('news')}
-            onSeedSamples={handleSeedSamples}
-            seeding={seeding}
-          />
-        )}
+                  {/* Outside face (visible when folded closed): real [ front ] COVER */}
+                  <div className="book-fold-face book-fold-face--front">
+                    <Header
+                      activeView="board"
+                      onNavigate={() => {}}
+                      walletAddress={walletAddress}
+                      userDisplayName={user?.displayName || ''}
+                      onOpenWallet={() => {}}
+                    />
+                    <BoardView
+                      tokens={tokens}
+                      config={config}
+                      solPriceUsd={solPriceUsd}
+                      solChange24h={solChange24h}
+                      loading={tokensLoading}
+                      error={tokensError}
+                      onSelectToken={() => {}}
+                      onGoLaunch={() => {}}
+                      onSeedSamples={() => {}}
+                      seeding={false}
+                    />
+                    <div className="book-face-shade book-face-shade--front" />
+                  </div>
+                </div>
 
-        {activeView === 'news' && (
-          <NewsDropView
-            config={config}
-            walletAddress={walletAddress}
-            walletBalanceSol={walletBalanceSol}
-            isSignedIn={Boolean(uid)}
-            sandboxSolBalance={sandboxSolBalance}
-            deploying={newsDeploying}
-            deployStep={newsDeployStep}
-            lastResult={lastNewsResult}
-            onSendAndDeploy={handleSendAndDeployNews}
-            onOpenToken={(id) => {
-              setSelectedTokenId(id);
-              navigate('token');
-            }}
-            onOpenWallet={() => setWalletModalOpen(true)}
-            onResetResult={() => setLastNewsResult(null)}
-            onGoFees={() => navigate('fees')}
-            onOpenLegal={() => navigate('legal')}
-          />
-        )}
-
-        {activeView === 'token' && selectedToken && (
-          <TokenDetailView
-            token={selectedToken}
-            trades={trades}
-            comments={comments}
-            config={config}
-            heldAmount={selectedHolding}
-            sandboxSolBalance={sandboxSolBalance}
-            walletAddress={walletAddress}
-            walletBalanceSol={walletBalanceSol}
-            currentUserId={uid}
-            isAdmin={isAdmin}
-            onBack={() => navigate('board')}
-            onTrade={handleTrade}
-            onLaunchLabTrade={handleLaunchLabTrade}
-            onCpmmTrade={handleCpmmTrade}
-            onClaimCreatorFees={handleClaimCreatorFees}
-            onPostComment={handlePostComment}
-            onDeleteComment={handleDeleteComment}
-            onOpenWallet={() => setWalletModalOpen(true)}
-          />
-        )}
-
-        {activeView === 'token' && !selectedToken && (
-          <div className="mx-auto max-w-3xl px-4 py-20 text-center">
-            <h1 className="font-display text-3xl font-bold text-[#16211c]">Edition not found</h1>
-            <button
-              type="button"
-              onClick={() => navigate('board')}
-              className="mt-4 border border-[#16211c] bg-[#16211c] px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#f5faf6] hover:bg-[#203029] cursor-pointer"
-            >
-              Back to Front Page
-            </button>
+                {/* RIGHT PAGE: real LEDGER lying flat underneath the folding cover */}
+                <div className="book-fold-page book-fold-right">
+                  <Header
+                    activeView="portfolio"
+                    onNavigate={() => {}}
+                    walletAddress={walletAddress}
+                    userDisplayName={user?.displayName || ''}
+                    onOpenWallet={() => {}}
+                  />
+                  <PortfolioView
+                    tokens={tokens}
+                    holdings={holdings}
+                    config={config}
+                    currentUserId={uid}
+                    sandboxSolBalance={sandboxSolBalance}
+                    walletAddress={walletAddress}
+                    walletBalanceSol={walletBalanceSol}
+                    solanaNetwork={solanaNetwork}
+                    toppingUp={false}
+                    onTopUpSandbox={() => {}}
+                    onOpenWallet={() => {}}
+                    onSelectToken={() => {}}
+                    onGoLaunch={() => {}}
+                  />
+                  <div
+                    className={`book-cast-shadow ${
+                      isOpening ? 'book-cast-shadow--open' : 'book-cast-shadow--close'
+                    }`}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
-        {activeView === 'portfolio' && (
-          <PortfolioView
-            tokens={tokens}
-            holdings={holdings}
-            config={config}
-            currentUserId={uid}
-            sandboxSolBalance={sandboxSolBalance}
+        <div className={isCoverFlipping ? 'invisible' : ''}>
+          <Header
+            activeView={activeView}
+            onNavigate={navigate}
             walletAddress={walletAddress}
-            walletBalanceSol={walletBalanceSol}
-            solanaNetwork={solanaNetwork}
-            toppingUp={toppingUp}
-            onTopUpSandbox={handleTopUpSandbox}
+            userDisplayName={user?.displayName || ''}
             onOpenWallet={() => setWalletModalOpen(true)}
-            onSelectToken={(id) => {
-              setSelectedTokenId(id);
-              navigate('token');
-            }}
-            onGoLaunch={() => navigate('news')}
-            onClaimCreatorFees={handleClaimCreatorFees}
           />
-        )}
+        </div>
 
-        {activeView === 'fees' && isAdmin && (
-          <FeesView
-            config={config}
-            tokens={tokens}
-            isAdmin={isAdmin}
-            walletAddress={walletAddress}
-            walletBalanceSol={walletBalanceSol}
-            solanaNetwork={solanaNetwork}
-            onSaveConfig={handleSaveConfig}
-            onRegisterPlatformConfig={handleRegisterPlatformConfig}
-            onClaimPlatformFees={handleClaimPlatformFees}
-            onClearAllTokens={handleClearAllTokens}
-            onOpenWallet={() => setWalletModalOpen(true)}
-          />
-        )}
-        {activeView === 'fees' && !isAdmin && (
-          <PortfolioView
-            tokens={tokens}
-            holdings={holdings}
-            config={config}
-            currentUserId={uid}
-            sandboxSolBalance={sandboxSolBalance}
-            walletAddress={walletAddress}
-            walletBalanceSol={walletBalanceSol}
-            solanaNetwork={solanaNetwork}
-            toppingUp={toppingUp}
-            onTopUpSandbox={handleTopUpSandbox}
-            onOpenWallet={() => setWalletModalOpen(true)}
-            onSelectToken={(id) => {
-              setSelectedTokenId(id);
-              navigate('token');
-            }}
-            onGoLaunch={() => navigate('news')}
-            onClaimCreatorFees={handleClaimCreatorFees}
-          />
-        )}
-        {activeView === 'legal' && (
-          <LegalView config={config} onBack={() => navigate('board')} />
-        )}
+        <main className={`page-turn-stage relative flex-1 overflow-x-clip ${isCoverFlipping ? 'invisible' : ''}`}>
+          <div key={pageTurnKey}>
+            {activeView === 'board' && (
+              <BoardView
+                tokens={tokens}
+                config={config}
+                solPriceUsd={solPriceUsd}
+                solChange24h={solChange24h}
+                loading={tokensLoading}
+                error={tokensError}
+                onSelectToken={(id) => {
+                  setSelectedTokenId(id);
+                  navigate('token');
+                }}
+                onGoLaunch={() => navigate('news')}
+                onSeedSamples={handleSeedSamples}
+                seeding={seeding}
+              />
+            )}
+
+            {isOpenSpread && (
+              <div className="open-spread-viewport">
+                <div
+                  className="open-spread-track"
+                  data-active-page={activeView === 'portfolio' ? 'right' : 'left'}
+                >
+                  {/* LEFT PAGE: Mint Desk (with real Ledger visibly peeking on the right across the center crease) */}
+                  <section
+                    aria-label="Mint Desk"
+                    className={`open-spread-page open-spread-page--left ${
+                      activeView !== 'news' ? 'open-spread-page--inactive' : ''
+                    }`}
+                  >
+                    {activeView !== 'news' && (
+                      <button
+                        type="button"
+                        onClick={() => navigate('news')}
+                        aria-label="Slide left to Mint Desk"
+                        className="open-spread-peek-hit open-spread-peek-hit--left"
+                      />
+                    )}
+                    <div aria-hidden={activeView !== 'news'}>
+                      <NewsDropView
+                        config={config}
+                        walletAddress={walletAddress}
+                        walletBalanceSol={walletBalanceSol}
+                        isSignedIn={Boolean(uid)}
+                        sandboxSolBalance={sandboxSolBalance}
+                        deploying={newsDeploying}
+                        deployStep={newsDeployStep}
+                        lastResult={lastNewsResult}
+                        onSendAndDeploy={handleSendAndDeployNews}
+                        onOpenToken={(id) => {
+                          setSelectedTokenId(id);
+                          navigate('token');
+                        }}
+                        onOpenWallet={() => setWalletModalOpen(true)}
+                        onResetResult={() => setLastNewsResult(null)}
+                        onGoFees={() => navigate('fees')}
+                        onOpenLegal={() => navigate('legal')}
+                      />
+                    </div>
+                  </section>
+
+                  {/* RIGHT PAGE: Ledger (with real Mint Desk visibly peeking on the left across the center crease) */}
+                  <section
+                    aria-label="Ledger"
+                    className={`open-spread-page open-spread-page--right ${
+                      activeView !== 'portfolio' ? 'open-spread-page--inactive' : ''
+                    }`}
+                  >
+                    {activeView !== 'portfolio' && (
+                      <button
+                        type="button"
+                        onClick={() => navigate('portfolio')}
+                        aria-label="Slide right to Ledger"
+                        className="open-spread-peek-hit open-spread-peek-hit--right"
+                      />
+                    )}
+                    <div aria-hidden={activeView !== 'portfolio'}>
+                      <PortfolioView
+                        tokens={tokens}
+                        holdings={holdings}
+                        config={config}
+                        currentUserId={uid}
+                        sandboxSolBalance={sandboxSolBalance}
+                        walletAddress={walletAddress}
+                        walletBalanceSol={walletBalanceSol}
+                        solanaNetwork={solanaNetwork}
+                        toppingUp={toppingUp}
+                        onTopUpSandbox={handleTopUpSandbox}
+                        onOpenWallet={() => setWalletModalOpen(true)}
+                        onSelectToken={(id) => {
+                          setSelectedTokenId(id);
+                          navigate('token');
+                        }}
+                        onGoLaunch={() => navigate('news')}
+                        onClaimCreatorFees={handleClaimCreatorFees}
+                      />
+                    </div>
+                  </section>
+                </div>
+              </div>
+            )}
+
+            {activeView === 'token' && selectedToken && (
+              <TokenDetailView
+                token={selectedToken}
+                trades={trades}
+                comments={comments}
+                config={config}
+                heldAmount={selectedHolding}
+                sandboxSolBalance={sandboxSolBalance}
+                walletAddress={walletAddress}
+                walletBalanceSol={walletBalanceSol}
+                currentUserId={uid}
+                isAdmin={isAdmin}
+                onBack={() => navigate('board')}
+                onTrade={handleTrade}
+                onLaunchLabTrade={handleLaunchLabTrade}
+                onCpmmTrade={handleCpmmTrade}
+                onClaimCreatorFees={handleClaimCreatorFees}
+                onPostComment={handlePostComment}
+                onDeleteComment={handleDeleteComment}
+                onOpenWallet={() => setWalletModalOpen(true)}
+              />
+            )}
+
+            {activeView === 'token' && !selectedToken && (
+              <div className="mx-auto max-w-3xl px-4 py-20 text-center">
+                <h1 className="font-display text-3xl font-bold text-[#16211c]">Edition not found</h1>
+                <button
+                  type="button"
+                  onClick={() => navigate('board')}
+                  className="mt-4 border border-[#16211c] bg-[#16211c] px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-[#f5faf6] hover:bg-[#203029] cursor-pointer"
+                >
+                  Back to Front Page
+                </button>
+              </div>
+            )}
+
+            {activeView === 'fees' && isAdmin && (
+              <FeesView
+                config={config}
+                tokens={tokens}
+                isAdmin={isAdmin}
+                walletAddress={walletAddress}
+                walletBalanceSol={walletBalanceSol}
+                solanaNetwork={solanaNetwork}
+                onSaveConfig={handleSaveConfig}
+                onRegisterPlatformConfig={handleRegisterPlatformConfig}
+                onClaimPlatformFees={handleClaimPlatformFees}
+                onClearAllTokens={handleClearAllTokens}
+                onOpenWallet={() => setWalletModalOpen(true)}
+              />
+            )}
+            {activeView === 'fees' && !isAdmin && (
+              <PortfolioView
+                tokens={tokens}
+                holdings={holdings}
+                config={config}
+                currentUserId={uid}
+                sandboxSolBalance={sandboxSolBalance}
+                walletAddress={walletAddress}
+                walletBalanceSol={walletBalanceSol}
+                solanaNetwork={solanaNetwork}
+                toppingUp={toppingUp}
+                onTopUpSandbox={handleTopUpSandbox}
+                onOpenWallet={() => setWalletModalOpen(true)}
+                onSelectToken={(id) => {
+                  setSelectedTokenId(id);
+                  navigate('token');
+                }}
+                onGoLaunch={() => navigate('news')}
+                onClaimCreatorFees={handleClaimCreatorFees}
+              />
+            )}
+            {activeView === 'legal' && (
+              <LegalView config={config} onBack={() => navigate('board')} />
+            )}
           </div>
         </main>
 
-      <footer className="oxford-rule-top bg-[#eaf2ec] pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
+      <footer
+        className={`oxford-rule-top bg-[#eaf2ec] pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0 ${
+          isCoverFlipping ? 'invisible' : ''
+        }`}
+      >
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-10">
           <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2.5">
@@ -1082,7 +1366,9 @@ function MintyApp() {
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 inset-x-0 z-30 flex min-h-14 items-stretch justify-around border-t-2 border-[#121b17] bg-[#f5faf6] pb-[env(safe-area-inset-bottom)] md:hidden"
+        className={`fixed bottom-0 inset-x-0 z-30 min-h-14 items-stretch justify-around border-t-2 border-[#121b17] bg-[#f5faf6] pb-[env(safe-area-inset-bottom)] md:hidden ${
+          isTyping ? 'hidden' : 'flex'
+        }`}
       >
         {(
           [

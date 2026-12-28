@@ -1,12 +1,14 @@
 import { PublicKey } from '@solana/web3.js';
-import { ExternalLink, RefreshCw } from 'lucide-react';
+import { CheckCircle2, ExternalLink, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  formatRelativeTime,
   formatSol,
   formatUsdFromSol,
   getFeeSplit,
   getTokenFeeTotals,
 } from '../lib/bondingCurve';
+import { getLastClaimReceipt, recordClaimReceipt, type ClaimReceipt } from '../lib/claimLedger';
 import {
   fetchLaunchLabPlatformInfo,
   fetchLaunchLabVaultBalanceSol,
@@ -17,7 +19,12 @@ import {
   WSOL_MINT,
   type DecodedLaunchLabPlatform,
 } from '../lib/raydiumLaunchLab';
-import { getExplorerAddressUrl, isValidSolanaAddress, shortenAddress } from '../lib/solana';
+import {
+  getSolscanAccountUrl,
+  getSolscanTxUrl,
+  isValidSolanaAddress,
+  shortenAddress,
+} from '../lib/solana';
 import type { LaunchpadConfig, SolanaNetwork, TokenRecord } from '../types';
 import { VALIDATION_LIMITS } from '../types';
 
@@ -76,9 +83,11 @@ export function FeesView({
   const [llNet, setLlNet] = useState<SolanaNetwork>(solanaNetwork);
   const [llPlatformInfo, setLlPlatformInfo] = useState<DecodedLaunchLabPlatform | null>(null);
   const [llVaultSol, setLlVaultSol] = useState<number>(0);
+  const [llVaultLoaded, setLlVaultLoaded] = useState(false);
   const [llLoading, setLlLoading] = useState(false);
   const [llBusy, setLlBusy] = useState(false);
   const [llMsg, setLlMsg] = useState<{ kind: 'ok' | 'err'; text: string; url?: string } | null>(null);
+  const [lastPlatformReceipt, setLastPlatformReceipt] = useState<ClaimReceipt | null>(null);
 
   const customLlPlatformId =
     llNet === 'devnet' ? config.raydiumPlatformIdDevnet || '' : config.raydiumPlatformIdMainnet || '';
@@ -99,9 +108,12 @@ export function FeesView({
       ]);
       setLlPlatformInfo(info);
       setLlVaultSol(await fetchLaunchLabVaultBalanceSol(vaultPda.toBase58(), llNet));
+      setLastPlatformReceipt(getLastClaimReceipt('platform', llNet, activeLlPlatformId));
+      setLlVaultLoaded(true);
     } catch {
       setLlPlatformInfo(null);
       setLlVaultSol(0);
+      setLlVaultLoaded(false);
     } finally {
       setLlLoading(false);
     }
@@ -161,19 +173,37 @@ export function FeesView({
     }
   };
 
+  const hasClaimableVault = llVaultSol > 0.000001;
+  const vaultConfirmedEmpty = llVaultLoaded && !hasClaimableVault;
+
   const handleClaimVault = async () => {
     if (!onClaimPlatformFees) return;
     setLlMsg(null);
     setLlBusy(true);
+    const amountBefore = llVaultSol;
     try {
       const res = await onClaimPlatformFees({
         network: llNet,
         platformId: activeLlPlatformId,
       });
+      const receipt: ClaimReceipt = {
+        kind: 'platform',
+        network: llNet,
+        address: activeLlPlatformId,
+        amountSol: amountBefore,
+        signature: res.signature,
+        claimedAtMs: Date.now(),
+      };
+      recordClaimReceipt(receipt);
+      setLastPlatformReceipt(receipt);
+      setLlVaultSol(0);
       setLlMsg({
         kind: 'ok',
-        text: 'Vault fees claimed to your connected wallet.',
-        url: res.txExplorerUrl,
+        text:
+          amountBefore > 0.000001
+            ? `Claimed ${formatSol(amountBefore, 4)} SOL from vault to your wallet.`
+            : 'Vault fees claimed to your connected wallet.',
+        url: getSolscanTxUrl(res.signature, llNet),
       });
       refreshLaunchLabDesk();
     } catch (err) {
@@ -290,7 +320,7 @@ export function FeesView({
           <div className="border border-[#c2d2c6] bg-[#eef5f0] p-3.5">
             <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#4d5e55]">Program ({llNet})</p>
             <a
-              href={getExplorerAddressUrl(LAUNCHLAB_CONFIG_BY_NETWORK[llNet].programId, llNet)}
+              href={getSolscanAccountUrl(LAUNCHLAB_CONFIG_BY_NETWORK[llNet].programId, llNet)}
               target="_blank"
               rel="noreferrer"
               className="mt-1 inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#16211c] hover:underline"
@@ -304,7 +334,7 @@ export function FeesView({
               Platform PDA {isCustomLlPlatform ? '(Custom)' : '(Default)'}
             </p>
             <a
-              href={getExplorerAddressUrl(activeLlPlatformId, llNet)}
+              href={getSolscanAccountUrl(activeLlPlatformId, llNet)}
               target="_blank"
               rel="noreferrer"
               className="mt-1 inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#145a42] hover:underline"
@@ -335,8 +365,28 @@ export function FeesView({
             <p className="mt-1 font-mono text-lg font-bold text-[#145a42] tabular-nums">
               {formatSol(llVaultSol, 4)} SOL
             </p>
+            {hasClaimableVault ? (
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#78350f]">
+                Unclaimed
+              </p>
+            ) : vaultConfirmedEmpty && lastPlatformReceipt ? (
+              <p className="mt-0.5 flex flex-wrap items-center gap-1 font-mono text-[10px] text-[#145a42]">
+                <CheckCircle2 className="h-3 w-3 shrink-0" />
+                <span>Claimed {formatRelativeTime(lastPlatformReceipt.claimedAtMs)}</span>
+                <a
+                  href={getSolscanTxUrl(lastPlatformReceipt.signature, lastPlatformReceipt.network)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-0.5 underline"
+                >
+                  Solscan <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+              </p>
+            ) : vaultConfirmedEmpty ? (
+              <p className="font-mono text-[10px] text-[#4d5e55]">Vault empty</p>
+            ) : null}
             {walletBalanceSol !== null && walletAddress ? (
-              <p className="font-mono text-[10px] text-[#4d5e55]">Wallet: {formatSol(walletBalanceSol, 3)} SOL</p>
+              <p className="mt-0.5 font-mono text-[10px] text-[#4d5e55]">Wallet: {formatSol(walletBalanceSol, 3)} SOL</p>
             ) : null}
           </div>
         </div>
@@ -354,10 +404,20 @@ export function FeesView({
           <button
             type="button"
             onClick={handleClaimVault}
-            disabled={llBusy || !isCustomLlPlatform || !walletAddress || !onClaimPlatformFees}
-            className="min-h-[42px] border border-[#145a42] bg-[#145a42] px-5 py-2 font-mono text-xs font-semibold uppercase tracking-[0.07em] text-[#f5faf6] hover:bg-[#187153] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+            disabled={llBusy || !isCustomLlPlatform || !walletAddress || !onClaimPlatformFees || vaultConfirmedEmpty}
+            className={`min-h-[42px] border px-5 py-2 font-mono text-xs font-semibold uppercase tracking-[0.07em] cursor-pointer disabled:cursor-not-allowed ${
+              vaultConfirmedEmpty
+                ? 'border-[#b8cabd] bg-[#eef5f0] text-[#4d5e55]'
+                : 'border-[#145a42] bg-[#145a42] text-[#f5faf6] hover:bg-[#187153] disabled:opacity-45'
+            }`}
           >
-            Claim Vault Fees
+            {vaultConfirmedEmpty
+              ? lastPlatformReceipt
+                ? 'All Claimed'
+                : 'Nothing to Claim'
+              : hasClaimableVault
+                ? `Claim ${formatSol(llVaultSol, 4)} SOL`
+                : 'Claim Vault Fees'}
           </button>
 
           {!walletAddress ? (
@@ -379,10 +439,13 @@ export function FeesView({
                 : 'border-[#991b1b] bg-[#f9ecea] text-[#991b1b]'
             }`}
           >
-            <p>{llMsg.text}</p>
+            <p className="inline-flex items-center gap-1.5">
+              {llMsg.kind === 'ok' ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : null}
+              {llMsg.text}
+            </p>
             {llMsg.url ? (
               <a href={llMsg.url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 font-mono underline">
-                Explorer <ExternalLink className="h-3 w-3" />
+                Solscan <ExternalLink className="h-3 w-3" />
               </a>
             ) : null}
           </div>
@@ -407,7 +470,7 @@ export function FeesView({
               onChange={(e) => setFeeWallet(e.target.value)}
               disabled={!isAdmin}
               placeholder="Public Solana address"
-              className="mt-1.5 h-11 w-full border border-[#c2d2c6] bg-[#eef5f0] px-3 font-mono text-sm text-[#16211c] placeholder:text-[#53635b] disabled:opacity-60 focus:border-[#16211c] focus:outline-none"
+              className="mt-1.5 h-11 w-full border border-[#c2d2c6] bg-[#eef5f0] px-3 font-mono text-base text-[#16211c] placeholder:text-[#53635b] disabled:opacity-60 focus:border-[#16211c] focus:outline-none sm:text-sm"
             />
           </div>
 
@@ -425,7 +488,7 @@ export function FeesView({
                 value={launchFee}
                 onChange={(e) => setLaunchFee(e.target.value)}
                 disabled={!isAdmin}
-                className="mt-1.5 h-11 w-full border border-[#c2d2c6] bg-[#eef5f0] px-3 font-mono text-sm text-[#16211c] tabular-nums disabled:opacity-60 focus:border-[#16211c] focus:outline-none"
+                className="mt-1.5 h-11 w-full border border-[#c2d2c6] bg-[#eef5f0] px-3 font-mono text-base text-[#16211c] tabular-nums disabled:opacity-60 focus:border-[#16211c] focus:outline-none sm:text-sm"
               />
             </div>
 
@@ -442,7 +505,7 @@ export function FeesView({
                 value={tradeFee}
                 onChange={(e) => setTradeFee(e.target.value)}
                 disabled={!isAdmin}
-                className="mt-1.5 h-11 w-full border border-[#c2d2c6] bg-[#eef5f0] px-3 font-mono text-sm text-[#16211c] tabular-nums disabled:opacity-60 focus:border-[#16211c] focus:outline-none"
+                className="mt-1.5 h-11 w-full border border-[#c2d2c6] bg-[#eef5f0] px-3 font-mono text-base text-[#16211c] tabular-nums disabled:opacity-60 focus:border-[#16211c] focus:outline-none sm:text-sm"
               />
             </div>
 
@@ -459,7 +522,7 @@ export function FeesView({
                 value={creatorFee}
                 onChange={(e) => setCreatorFee(e.target.value)}
                 disabled={!isAdmin}
-                className="mt-1.5 h-11 w-full border border-[#c2d2c6] bg-[#eef5f0] px-3 font-mono text-sm text-[#16211c] tabular-nums disabled:opacity-60 focus:border-[#16211c] focus:outline-none"
+                className="mt-1.5 h-11 w-full border border-[#c2d2c6] bg-[#eef5f0] px-3 font-mono text-base text-[#16211c] tabular-nums disabled:opacity-60 focus:border-[#16211c] focus:outline-none sm:text-sm"
               />
               <p className="mt-1 font-mono text-[10px] font-semibold text-[#145a42]">
                 Platform keeps {previewSplit.platformPct}%

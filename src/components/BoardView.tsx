@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, ExternalLink, Rocket, Search, Star } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, Rocket, Search, Star } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   formatRelativeTime,
@@ -14,7 +14,6 @@ import {
   NEWS_GENRES,
   type LaunchpadConfig,
   type NewsGenre,
-  type NewsGenreFilter,
   type PricePoint,
   type SortOption,
   type TokenRecord,
@@ -161,7 +160,6 @@ export function BoardView({
 }: BoardViewProps) {
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<BoardTab>('trending');
-  const [genreFilter, setGenreFilter] = useState<NewsGenreFilter>('All');
   const [currentPage, setCurrentPage] = useState(1);
   const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
   const [copiedId, setCopiedId] = useState<string>('');
@@ -175,7 +173,7 @@ export function BoardView({
   // Reset to page 1 whenever filters or sort change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, sortBy, genreFilter]);
+  }, [search, sortBy]);
 
   // Live wet-ink flash animations driven by the existing Firestore snapshot (0 extra queries)
   useEffect(() => {
@@ -295,7 +293,6 @@ export function BoardView({
     const list = tokens.filter((t) => {
       if (sortBy === 'graduated' && t.status !== 'graduated') return false;
       if (sortBy === 'saved' && !watchlist.includes(t.id)) return false;
-      if (genreFilter !== 'All' && inferTokenGenre(t) !== genreFilter) return false;
       if (!q) return true;
       return (
         t.name.toLowerCase().includes(q) ||
@@ -322,7 +319,7 @@ export function BoardView({
       });
     }
     return sorted;
-  }, [tokens, search, sortBy, genreFilter, watchlist, scoreMap]);
+  }, [tokens, search, sortBy, watchlist, scoreMap]);
 
   const handleToggleWatchlist = (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
@@ -347,9 +344,7 @@ export function BoardView({
   ];
 
   const CARDS_PER_PAGE = 15;
-  const hasKingSlot = Boolean(
-    kingToken && !search.trim() && genreFilter === 'All' && sortBy === 'trending'
-  );
+  const hasKingSlot = Boolean(kingToken && !search.trim() && sortBy === 'trending');
   const allGridTokens = hasKingSlot && kingToken
     ? filteredTokens.filter((t) => t.id !== kingToken.id)
     : filteredTokens;
@@ -538,28 +533,8 @@ export function BoardView({
           ))}
         </div>
 
-        <div className="flex flex-col gap-2 pb-2.5 sm:flex-row sm:items-center lg:pb-2">
-          <div className="relative sm:w-40">
-            <select
-              value={genreFilter}
-              onChange={(e) => setGenreFilter(e.target.value as NewsGenreFilter)}
-              aria-label="Filter by news desk"
-              className="h-9 w-full appearance-none border border-[#748b7b] bg-[#f5faf6] pl-2.5 pr-8 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[#121b17] focus:border-[#121b17] focus:outline-none cursor-pointer"
-            >
-              <option value="All">All Desks</option>
-              {NEWS_GENRES.map((genre) => (
-                <option key={genre} value={genre}>
-                  {genre}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#53635b]"
-              aria-hidden="true"
-            />
-          </div>
-
-          <div className="relative w-full sm:w-56">
+        <div className="flex items-center pb-2.5 lg:pb-2">
+          <div className="relative w-full sm:w-64">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#53635b]"
               aria-hidden="true"
@@ -570,7 +545,7 @@ export function BoardView({
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search issue, ticker, CA"
               aria-label="Search tokens"
-              className="h-9 w-full border border-[#748b7b] bg-[#f5faf6] pl-8 pr-3 font-serif text-sm text-[#121b17] placeholder:italic placeholder:text-[#53635b] focus:border-[#121b17] focus:outline-none"
+              className="h-9 w-full scroll-mt-24 scroll-mb-20 border border-[#748b7b] bg-[#f5faf6] pl-8 pr-3 font-serif text-base text-[#121b17] placeholder:italic placeholder:text-[#53635b] focus:border-[#121b17] focus:outline-none sm:text-sm"
             />
           </div>
         </div>
@@ -633,7 +608,6 @@ export function BoardView({
                 onClick={() => {
                   setSearch('');
                   setSortBy('trending');
-                  setGenreFilter('All');
                 }}
                 className="letterpress-btn inline-flex min-h-[42px] items-center border border-[#121b17] bg-[#f5faf6] px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#121b17] hover:bg-[#dce8df] cursor-pointer"
               >

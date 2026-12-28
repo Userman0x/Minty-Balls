@@ -1,6 +1,17 @@
-import { useState } from 'react';
-import { formatSol, formatTokenAmount, formatUsdFromSol, getFeeSplit, getTokenFeeTotals, quoteSell } from '../lib/bondingCurve';
-import { shortenAddress } from '../lib/solana';
+import { CheckCircle2, ExternalLink, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  formatRelativeTime,
+  formatSol,
+  formatTokenAmount,
+  formatUsdFromSol,
+  getFeeSplit,
+  getTokenFeeTotals,
+  quoteSell,
+} from '../lib/bondingCurve';
+import { getLastClaimReceipt, recordClaimReceipt, type ClaimReceipt } from '../lib/claimLedger';
+import { fetchLaunchLabCreatorVaultBalanceSol } from '../lib/raydiumLaunchLab';
+import { getSolscanTxUrl, shortenAddress } from '../lib/solana';
 import type { HoldingRecord, LaunchpadConfig, SolanaNetwork, TokenRecord } from '../types';
 import { TokenImage } from './TokenImage';
 
@@ -38,7 +49,10 @@ export function PortfolioView({
   onClaimCreatorFees,
 }: PortfolioViewProps) {
   const [claiming, setClaiming] = useState(false);
-  const [claimMsg, setClaimMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [claimMsg, setClaimMsg] = useState<{ kind: 'ok' | 'err'; text: string; url?: string } | null>(null);
+  const [claimableSol, setClaimableSol] = useState<number | null>(null);
+  const [vaultLoading, setVaultLoading] = useState(false);
+  const [lastReceipt, setLastReceipt] = useState<ClaimReceipt | null>(null);
 
   const feeSplit = getFeeSplit(config.tradeFeePercent, config.creatorFeePercent);
   const tokenMap = new Map(tokens.map((t) => [t.id, t]));
@@ -64,13 +78,56 @@ export function PortfolioView({
     0
   );
 
+  const refreshCreatorVault = useCallback(async () => {
+    if (!walletAddress || !hasOnChainLaunches) {
+      setClaimableSol(null);
+      setLastReceipt(walletAddress ? getLastClaimReceipt('creator', solanaNetwork, walletAddress) : null);
+      return;
+    }
+    setVaultLoading(true);
+    try {
+      const bal = await fetchLaunchLabCreatorVaultBalanceSol(walletAddress, solanaNetwork);
+      setClaimableSol(bal);
+      setLastReceipt(getLastClaimReceipt('creator', solanaNetwork, walletAddress));
+    } finally {
+      setVaultLoading(false);
+    }
+  }, [walletAddress, solanaNetwork, hasOnChainLaunches]);
+
+  useEffect(() => {
+    refreshCreatorVault();
+  }, [refreshCreatorVault]);
+
+  const hasClaimable = claimableSol !== null && claimableSol > 0.000001;
+  const vaultConfirmedEmpty = claimableSol !== null && !hasClaimable;
+
   const handleClaim = async () => {
-    if (!onClaimCreatorFees) return;
+    if (!onClaimCreatorFees || !walletAddress) return;
     setClaimMsg(null);
     setClaiming(true);
+    const amountBefore = claimableSol ?? 0;
     try {
-      await onClaimCreatorFees(solanaNetwork);
-      setClaimMsg({ kind: 'ok', text: 'Creator rewards claimed to your wallet.' });
+      const res = await onClaimCreatorFees(solanaNetwork);
+      const receipt: ClaimReceipt = {
+        kind: 'creator',
+        network: solanaNetwork,
+        address: walletAddress,
+        amountSol: amountBefore,
+        signature: res.signature,
+        claimedAtMs: Date.now(),
+      };
+      recordClaimReceipt(receipt);
+      setLastReceipt(receipt);
+      setClaimableSol(0);
+      setClaimMsg({
+        kind: 'ok',
+        text:
+          amountBefore > 0.000001
+            ? `Claimed ${formatSol(amountBefore, 4)} SOL to your wallet.`
+            : 'Creator rewards claimed to your wallet.',
+        url: getSolscanTxUrl(res.signature, solanaNetwork),
+      });
+      void refreshCreatorVault();
     } catch (err) {
       setClaimMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Nothing claimable or claim failed.' });
     } finally {
@@ -137,39 +194,112 @@ export function PortfolioView({
 
         <div className="flex flex-col justify-between gap-2 bg-[#d7eae0]/60 p-4 sm:p-5">
           <div>
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#145a42]">
-              Your Creator Payouts ({feeSplit.creatorPct}%)
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[#145a42]">
+                Creator Payouts ({feeSplit.creatorPct}%)
+              </p>
+              {hasOnChainLaunches && walletAddress ? (
+                <button
+                  type="button"
+                  onClick={refreshCreatorVault}
+                  disabled={vaultLoading}
+                  aria-label="Refresh creator vault balance"
+                  className="text-[#4d5e55] hover:text-[#16211c] cursor-pointer"
+                >
+                  <RefreshCw className={`h-3 w-3 ${vaultLoading ? 'animate-spin' : ''}`} />
+                </button>
+              ) : null}
+            </div>
             <p className="mt-1 font-mono text-xl font-bold text-[#145a42] tabular-nums sm:text-2xl">
-              {currentUserId ? `${formatSol(totalCreatorRewardsSol, 4)} SOL` : '—'}
+              {currentUserId
+                ? hasOnChainLaunches && claimableSol !== null
+                  ? `${formatSol(claimableSol, 4)} SOL`
+                  : `${formatSol(totalCreatorRewardsSol, 4)} SOL`
+                : '—'}
             </p>
             <p className="mt-0.5 font-mono text-[11px] text-[#36453e] tabular-nums">
-              {currentUserId ? `≈ ${formatUsdFromSol(totalCreatorRewardsSol)}` : 'Earn on coins you launch'}
+              {!currentUserId
+                ? 'Earn on coins you launch'
+                : hasOnChainLaunches && walletAddress
+                  ? vaultLoading && claimableSol === null
+                    ? 'Checking on-chain vault…'
+                    : hasClaimable
+                      ? `Unclaimed in vault · Est. total ${formatSol(totalCreatorRewardsSol, 4)}`
+                      : vaultConfirmedEmpty && lastReceipt
+                        ? `Claimed · Vault empty`
+                        : `Vault empty · Est. total ${formatSol(totalCreatorRewardsSol, 4)}`
+                  : `≈ ${formatUsdFromSol(totalCreatorRewardsSol)}`}
             </p>
+            {lastReceipt && walletAddress && hasOnChainLaunches ? (
+              <p className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#145a42]">
+                <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>
+                  {lastReceipt.amountSol > 0.000001
+                    ? `Last claimed ${formatSol(lastReceipt.amountSol, 4)} SOL`
+                    : 'Claimed'}{' '}
+                  · {formatRelativeTime(lastReceipt.claimedAtMs)}
+                </span>
+                <a
+                  href={getSolscanTxUrl(lastReceipt.signature, lastReceipt.network)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-0.5 underline hover:text-[#16211c]"
+                >
+                  Solscan <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+              </p>
+            ) : null}
           </div>
           {hasOnChainLaunches && onClaimCreatorFees ? (
             <button
               type="button"
               onClick={handleClaim}
-              disabled={claiming || !walletAddress}
-              className="mt-1 min-h-[34px] w-full border border-[#145a42] bg-[#145a42] px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.07em] text-[#f5faf6] hover:bg-[#187153] disabled:opacity-50 cursor-pointer"
+              disabled={claiming || !walletAddress || vaultConfirmedEmpty}
+              className={`mt-1 min-h-[34px] w-full border px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.07em] cursor-pointer disabled:cursor-not-allowed ${
+                vaultConfirmedEmpty
+                  ? 'border-[#b8cabd] bg-[#eef5f0] text-[#4d5e55]'
+                  : 'border-[#145a42] bg-[#145a42] text-[#f5faf6] hover:bg-[#187153] disabled:opacity-50'
+              }`}
             >
-              {claiming ? 'Claiming…' : `Claim (${solanaNetwork})`}
+              {claiming
+                ? 'Claiming…'
+                : !walletAddress
+                  ? 'Connect Wallet to Claim'
+                  : vaultConfirmedEmpty
+                    ? lastReceipt
+                      ? 'All Claimed'
+                      : 'Nothing to Claim'
+                    : hasClaimable
+                      ? `Claim ${formatSol(claimableSol, 4)} SOL`
+                      : `Claim (${solanaNetwork})`}
             </button>
           ) : null}
         </div>
       </div>
 
       {claimMsg ? (
-        <p
-          className={`mt-3 border px-3.5 py-2 text-xs font-medium ${
+        <div
+          className={`mt-3 flex flex-wrap items-center justify-between gap-2 border px-3.5 py-2 text-xs font-medium ${
             claimMsg.kind === 'ok'
               ? 'border-[#145a42] bg-[#d7eae0] text-[#145a42]'
               : 'border-[#991b1b] bg-[#f9ecea] text-[#991b1b]'
           }`}
         >
-          {claimMsg.text}
-        </p>
+          <span className="inline-flex items-center gap-1.5">
+            {claimMsg.kind === 'ok' ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : null}
+            {claimMsg.text}
+          </span>
+          {claimMsg.url ? (
+            <a
+              href={claimMsg.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-mono underline"
+            >
+              Solscan <ExternalLink className="h-3 w-3" />
+            </a>
+          ) : null}
+        </div>
       ) : null}
 
       {/* Holdings */}

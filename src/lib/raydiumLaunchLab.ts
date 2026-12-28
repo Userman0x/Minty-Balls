@@ -418,6 +418,24 @@ export async function fetchLaunchLabVaultBalanceSol(
   }
 }
 
+export async function fetchLaunchLabCreatorVaultBalanceSol(
+  creatorAddress: string,
+  network: SolanaNetwork
+): Promise<number> {
+  if (!creatorAddress || !isValidSolanaAddress(creatorAddress)) return 0;
+  try {
+    const cfg = LAUNCHLAB_CONFIG_BY_NETWORK[network];
+    const vaultPda = await getPdaCreatorVault(
+      new PublicKey(cfg.programId),
+      new PublicKey(creatorAddress),
+      WSOL_MINT
+    );
+    return await fetchLaunchLabVaultBalanceSol(vaultPda.toBase58(), network);
+  } catch {
+    return 0;
+  }
+}
+
 // --- Constant-Product On-Chain Quote Math (exact BigInt mirroring Raydium LaunchLab) ---
 
 export interface LaunchLabQuote {

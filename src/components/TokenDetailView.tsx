@@ -1,14 +1,5 @@
-import { ArrowLeft, Check, Copy, ExternalLink, RefreshCw, Share2, Star, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, Copy, ExternalLink, RefreshCw, Share2, Star, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import {
   formatPriceSol,
   formatRelativeTime,
@@ -33,6 +24,7 @@ import {
   type LiveCpmmPoolSnapshot,
 } from '../lib/raydiumCpmm';
 import {
+  fetchLaunchLabCreatorVaultBalanceSol,
   fetchLaunchLabPoolSnapshot,
   fetchUserSplTokenBalance,
   quoteLaunchLabBuyExactIn,
@@ -40,11 +32,19 @@ import {
   type LaunchLabQuote,
   type LiveLaunchLabPoolSnapshot,
 } from '../lib/raydiumLaunchLab';
-import { getExplorerAddressUrl, getExplorerTxUrl, shortenAddress } from '../lib/solana';
+import { getLastClaimReceipt, recordClaimReceipt, type ClaimReceipt } from '../lib/claimLedger';
+import {
+  getExplorerTxUrl,
+  getSolscanAccountUrl,
+  getSolscanTokenUrl,
+  getSolscanTxUrl,
+  shortenAddress,
+} from '../lib/solana';
 import { loadWatchlist, toggleWatchlistId } from '../lib/watchlist';
 import type { CommentRecord, LaunchpadConfig, SolanaNetwork, TokenRecord, TradeRecord } from '../types';
 import { VALIDATION_LIMITS } from '../types';
 import { TokenImage } from './TokenImage';
+import { TokenPriceChart } from './TokenPriceChart';
 
 interface TokenDetailViewProps {
   token: TokenRecord;
@@ -117,6 +117,9 @@ export function TokenDetailView({
   const [splBalance, setSplBalance] = useState<number>(0);
   const [claimingCreator, setClaimingCreator] = useState(false);
   const [creatorClaimMsg, setCreatorClaimMsg] = useState<{ kind: 'ok' | 'err'; text: string; url?: string } | null>(null);
+  const [creatorVaultSol, setCreatorVaultSol] = useState<number | null>(null);
+  const [creatorVaultLoading, setCreatorVaultLoading] = useState(false);
+  const [creatorReceipt, setCreatorReceipt] = useState<ClaimReceipt | null>(null);
 
   const isRealSolana = token.network === 'devnet' || token.network === 'mainnet-beta';
   const isLaunchLab = isRealSolana && token.protocol === 'raydium-launchlab' && Boolean(token.poolId);
@@ -204,6 +207,29 @@ export function TokenDetailView({
     isLaunchLab && walletAddress && poolSnapshot?.pool.creator && walletAddress === poolSnapshot.pool.creator
   );
 
+  const refreshCreatorVault = useCallback(async () => {
+    if (!isOnChainCreator || !walletAddress) {
+      setCreatorVaultSol(null);
+      setCreatorReceipt(null);
+      return;
+    }
+    setCreatorVaultLoading(true);
+    try {
+      const bal = await fetchLaunchLabCreatorVaultBalanceSol(walletAddress, solNet);
+      setCreatorVaultSol(bal);
+      setCreatorReceipt(getLastClaimReceipt('creator', solNet, walletAddress));
+    } finally {
+      setCreatorVaultLoading(false);
+    }
+  }, [isOnChainCreator, walletAddress, solNet]);
+
+  useEffect(() => {
+    refreshCreatorVault();
+  }, [refreshCreatorVault]);
+
+  const hasCreatorClaimable = creatorVaultSol !== null && creatorVaultSol > 0.000001;
+  const creatorVaultEmpty = creatorVaultSol !== null && !hasCreatorClaimable;
+
   const sandboxQuote = useMemo(() => {
     if (isLaunchLab || amountNum <= 0) return null;
     if (side === 'buy') {
@@ -239,23 +265,6 @@ export function TokenDetailView({
   const quoteSplit = sandboxQuote
     ? splitFeeSol(sandboxQuote.feeSol, config.tradeFeePercent, config.creatorFeePercent)
     : null;
-
-  const chartData = useMemo(() => {
-    const pts = Array.isArray(token.priceHistory) && token.priceHistory.length > 0
-      ? token.priceHistory
-      : [{ t: token.createdAtMs, priceSol: token.currentPriceSol, marketCapSol: token.marketCapSol }];
-    if (pts.length === 1) {
-      return [
-        { label: 'Launch', mcap: Number(pts[0].marketCapSol.toFixed(2)), price: pts[0].priceSol },
-        { label: 'Now', mcap: Number(token.marketCapSol.toFixed(2)), price: token.currentPriceSol },
-      ];
-    }
-    return pts.map((p, idx) => ({
-      label: idx === 0 ? 'Launch' : idx === pts.length - 1 ? 'Now' : `#${idx}`,
-      mcap: Number(p.marketCapSol.toFixed(2)),
-      price: p.priceSol,
-    }));
-  }, [token]);
 
   const handleCopyMint = () => {
     const value = token.mintAddress || token.id;
@@ -379,12 +388,32 @@ export function TokenDetailView({
   };
 
   const handleClaimCreator = async () => {
-    if (!onClaimCreatorFees) return;
+    if (!onClaimCreatorFees || !walletAddress) return;
     setCreatorClaimMsg(null);
     setClaimingCreator(true);
+    const amountBefore = creatorVaultSol ?? 0;
     try {
       const res = await onClaimCreatorFees(solNet);
-      setCreatorClaimMsg({ kind: 'ok', text: 'Creator fee vault withdrawn to your wallet.', url: res.txExplorerUrl });
+      const receipt: ClaimReceipt = {
+        kind: 'creator',
+        network: solNet,
+        address: walletAddress,
+        amountSol: amountBefore,
+        signature: res.signature,
+        claimedAtMs: Date.now(),
+      };
+      recordClaimReceipt(receipt);
+      setCreatorReceipt(receipt);
+      setCreatorVaultSol(0);
+      setCreatorClaimMsg({
+        kind: 'ok',
+        text:
+          amountBefore > 0.000001
+            ? `Claimed ${formatSol(amountBefore, 4)} SOL to your wallet.`
+            : 'Creator fee vault withdrawn to your wallet.',
+        url: getSolscanTxUrl(res.signature, solNet),
+      });
+      void refreshCreatorVault();
     } catch (err) {
       setCreatorClaimMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Could not claim creator fees.' });
     } finally {
@@ -528,27 +557,37 @@ export function TokenDetailView({
                 </button>
                 {isRealSolana ? (
                   <a
-                    href={getExplorerAddressUrl(token.mintAddress, token.network as 'devnet' | 'mainnet-beta')}
+                    href={getSolscanTokenUrl(token.mintAddress, token.network as 'devnet' | 'mainnet-beta')}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 font-medium text-[#145a42] hover:underline"
                   >
-                    Mint Explorer <ExternalLink className="h-3 w-3" />
+                    Solscan <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : null}
+                {isRealSolana && raydiumSwapUrl ? (
+                  <a
+                    href={raydiumSwapUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-[#145a42] hover:underline"
+                  >
+                    Raydium <ExternalLink className="h-3 w-3" />
                   </a>
                 ) : null}
                 {isLaunchLab && token.poolId ? (
                   <a
-                    href={getExplorerAddressUrl(token.poolId, solNet)}
+                    href={getSolscanAccountUrl(token.poolId, solNet)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-[#145a42] hover:underline"
+                    className="inline-flex items-center gap-1 text-[#4d5e55] hover:text-[#16211c] hover:underline"
                   >
-                    LaunchLab Pool <ExternalLink className="h-3 w-3" />
+                    Pool <ExternalLink className="h-3 w-3" />
                   </a>
                 ) : null}
                 {token.txSignature && isRealSolana ? (
                   <a
-                    href={getExplorerTxUrl(token.txSignature, token.network as 'devnet' | 'mainnet-beta')}
+                    href={getSolscanTxUrl(token.txSignature, token.network as 'devnet' | 'mainnet-beta')}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 text-[#4d5e55] hover:text-[#16211c] hover:underline"
@@ -609,56 +648,16 @@ export function TokenDetailView({
           </div>
 
           {/* Chart */}
-          <div className="border border-[#16211c] bg-[#f5faf6] p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#c2d2c6] pb-3">
-              <h2 className="font-display text-lg font-bold text-[#16211c]">
-                Price Chart <span className="font-sans text-sm font-normal italic text-[#4d5e55]">(market cap in SOL)</span>
-              </h2>
-              <span className="font-mono text-xs text-[#4d5e55] tabular-nums">
-                {formatSol(effectiveRealSol, 2)} / 85 SOL · Supply {formatTokenAmount(TOTAL_SUPPLY)}
-              </span>
-            </div>
-            <div className="mt-4 h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="curveFillInk" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#145a42" stopOpacity={0.22} />
-                      <stop offset="95%" stopColor="#145a42" stopOpacity={0.01} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="2 3" stroke="#c2d2c6" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fill: '#4d5e55', fontSize: 11, fontFamily: 'JetBrains Mono' }} axisLine={{ stroke: '#16211c' }} tickLine={false} />
-                  <YAxis
-                    tick={{ fill: '#4d5e55', fontSize: 11, fontFamily: 'JetBrains Mono' }}
-                    axisLine={false}
-                    tickLine={false}
-                    width={52}
-                    tickFormatter={(v) => `${v}`}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#f5faf6',
-                      borderColor: '#16211c',
-                      borderRadius: '0px',
-                      fontSize: '12px',
-                      fontFamily: 'JetBrains Mono',
-                      color: '#16211c',
-                    }}
-                    formatter={(val: unknown) => [`${Number(val).toFixed(2)} SOL`, 'Market cap']}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="mcap"
-                    stroke="#145a42"
-                    strokeWidth={2}
-                    fillOpacity={1}
-                    fill="url(#curveFillInk)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          <TokenPriceChart
+            ticker={token.ticker}
+            priceHistory={token.priceHistory}
+            trades={trades}
+            createdAtMs={token.createdAtMs}
+            currentPriceSol={effectivePriceSol}
+            currentMcapSol={effectiveMcapSol}
+            effectiveRealSol={effectiveRealSol}
+            tradeCount={token.tradeCount}
+          />
 
           {/* Pump.fun Circulating Supply & Reserves */}
           <div className="border border-[#c2d2c6] bg-[#f5faf6] p-5">
@@ -826,7 +825,7 @@ export function TokenDetailView({
                     value={commentText}
                     onChange={(e) => setCommentText(e.target.value)}
                     placeholder={currentUserId ? 'Write a comment about this coin…' : 'Sign in to post a comment'}
-                    className="h-11 flex-1 border border-[#c2d2c6] bg-[#eef5f0] px-3 text-sm text-[#16211c] placeholder:text-[#53635b] focus:border-[#16211c] focus:outline-none"
+                    className="h-11 flex-1 border border-[#c2d2c6] bg-[#eef5f0] px-3 text-base text-[#16211c] placeholder:text-[#53635b] focus:border-[#16211c] focus:outline-none sm:text-sm"
                   />
                   <button
                     type="submit"
@@ -1231,26 +1230,85 @@ export function TokenDetailView({
 
           {isOnChainCreator && onClaimCreatorFees ? (
             <div className="border border-[#78350f] bg-[#e3ede6] p-4 space-y-2.5">
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#78350f]">
-                Creator Fee Vault
-              </p>
-              <p className="text-xs leading-relaxed text-[#36453e]">
-                Your connected wallet launched this LaunchLab pool. Withdraw accrued creator rewards directly on-chain.
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#78350f]">
+                  Creator Fee Vault
+                </p>
+                <button
+                  type="button"
+                  onClick={refreshCreatorVault}
+                  disabled={creatorVaultLoading}
+                  aria-label="Refresh creator fee vault"
+                  className="text-[#4d5e55] hover:text-[#16211c] cursor-pointer"
+                >
+                  <RefreshCw className={`h-3 w-3 ${creatorVaultLoading ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 border-y border-[#c2d2c6] py-2 font-mono text-xs tabular-nums">
+                <span className="text-[#4d5e55]">Claimable</span>
+                <span className="font-bold text-[#16211c]">
+                  {creatorVaultSol === null ? '…' : `${formatSol(creatorVaultSol, 4)} SOL`}
+                </span>
+              </div>
+              {hasCreatorClaimable ? (
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#78350f]">
+                  Unclaimed rewards ready
+                </p>
+              ) : creatorVaultEmpty && creatorReceipt ? (
+                <p className="flex flex-wrap items-center gap-1 font-mono text-[10px] text-[#145a42]">
+                  <CheckCircle2 className="h-3 w-3 shrink-0" />
+                  <span>
+                    Claimed{' '}
+                    {creatorReceipt.amountSol > 0.000001
+                      ? `${formatSol(creatorReceipt.amountSol, 4)} SOL · `
+                      : ''}
+                    {formatRelativeTime(creatorReceipt.claimedAtMs)}
+                  </span>
+                  <a
+                    href={getSolscanTxUrl(creatorReceipt.signature, creatorReceipt.network)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 underline"
+                  >
+                    Solscan <ExternalLink className="h-2.5 w-2.5" />
+                  </a>
+                </p>
+              ) : (
+                <p className="text-xs leading-relaxed text-[#36453e]">
+                  {creatorVaultEmpty
+                    ? 'Vault is currently empty. New creator fees accumulate here on every trade.'
+                    : 'Your connected wallet launched this LaunchLab pool. Withdraw accrued creator rewards directly on-chain.'}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={handleClaimCreator}
-                disabled={claimingCreator}
-                className="flex h-10 w-full items-center justify-center border border-[#78350f] bg-[#78350f] font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#f5faf6] hover:bg-[#92400e] disabled:opacity-60 cursor-pointer"
+                disabled={claimingCreator || creatorVaultEmpty}
+                className={`flex h-10 w-full items-center justify-center border font-mono text-[11px] font-semibold uppercase tracking-[0.08em] cursor-pointer disabled:cursor-not-allowed ${
+                  creatorVaultEmpty
+                    ? 'border-[#b8cabd] bg-[#eef5f0] text-[#4d5e55]'
+                    : 'border-[#78350f] bg-[#78350f] text-[#f5faf6] hover:bg-[#92400e] disabled:opacity-60'
+                }`}
               >
-                {claimingCreator ? 'Claiming…' : 'Claim Creator Fees'}
+                {claimingCreator
+                  ? 'Claiming…'
+                  : creatorVaultEmpty
+                    ? creatorReceipt
+                      ? 'All Claimed'
+                      : 'Nothing to Claim'
+                    : hasCreatorClaimable
+                      ? `Claim ${formatSol(creatorVaultSol, 4)} SOL`
+                      : 'Claim Creator Fees'}
               </button>
               {creatorClaimMsg ? (
-                <div className={`text-xs ${creatorClaimMsg.kind === 'ok' ? 'text-[#145a42]' : 'text-[#991b1b]'}`}>
-                  <p>{creatorClaimMsg.text}</p>
+                <div className={`flex flex-wrap items-center justify-between gap-2 text-xs ${creatorClaimMsg.kind === 'ok' ? 'text-[#145a42]' : 'text-[#991b1b]'}`}>
+                  <span className="inline-flex items-center gap-1">
+                    {creatorClaimMsg.kind === 'ok' ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : null}
+                    {creatorClaimMsg.text}
+                  </span>
                   {creatorClaimMsg.url ? (
-                    <a href={creatorClaimMsg.url} target="_blank" rel="noreferrer" className="font-mono underline">
-                      View tx
+                    <a href={creatorClaimMsg.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-mono underline">
+                      Solscan <ExternalLink className="h-2.5 w-2.5" />
                     </a>
                   ) : null}
                 </div>

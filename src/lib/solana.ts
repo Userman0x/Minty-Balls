@@ -87,6 +87,21 @@ export function getExplorerTxUrl(signature: string, network: SolanaNetwork): str
   return `https://explorer.solana.com/tx/${signature}${cluster}`;
 }
 
+export function getSolscanTokenUrl(address: string, network: SolanaNetwork): string {
+  const cluster = network === 'devnet' ? '?cluster=devnet' : '';
+  return `https://solscan.io/token/${address}${cluster}`;
+}
+
+export function getSolscanAccountUrl(address: string, network: SolanaNetwork): string {
+  const cluster = network === 'devnet' ? '?cluster=devnet' : '';
+  return `https://solscan.io/account/${address}${cluster}`;
+}
+
+export function getSolscanTxUrl(signature: string, network: SolanaNetwork): string {
+  const cluster = network === 'devnet' ? '?cluster=devnet' : '';
+  return `https://solscan.io/tx/${signature}${cluster}`;
+}
+
 export async function fetchWalletBalanceSol(address: string, network: SolanaNetwork): Promise<number> {
   const connection = new Connection(RPC_ENDPOINTS[network], 'confirmed');
   const lamports = await connection.getBalance(new PublicKey(address));
